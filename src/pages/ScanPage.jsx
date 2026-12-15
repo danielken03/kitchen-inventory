@@ -35,9 +35,8 @@ import Icon from "../components/Icon";
 // detail, so 4 sections cover even a very long receipt.
 const MAX_RECEIPT_PHOTOS = 4;
 
-// What the photo button says. The hosted copy on claude.ai can't open the
-// camera, so there it asks for a photo from the camera roll instead.
-const PICK_PHOTO = backend.features.camera ? "Take or choose a photo" : "Choose a photo";
+// The hosted copy on claude.ai can't open the camera, so there it only
+// offers a photo from the camera roll (see PhotoButtons below).
 const CAMERA_TIP = backend.features.camera
   ? ""
   : "Take the photo with your phone's camera first, then choose it here.";
@@ -199,11 +198,7 @@ export default function ScanPage() {
         <div className="card scan-pick">
           <p>{text.intro}</p>
           {CAMERA_TIP && <p className="muted small">{CAMERA_TIP}</p>}
-          {/* A file input with accept="image/*" lets phones offer "Take Photo" or "Photo Library". */}
-          <label className="button button--primary button--large file-button">
-            <Icon name="camera" size={22} /> {PICK_PHOTO}
-            <input type="file" accept="image/*" onChange={handleLabelPhoto} />
-          </label>
+          <PhotoButtons onChange={handleLabelPhoto} large />
           {error && <p className="error-text">{error}</p>}
           <p className="muted small">You'll check everything before it's added.</p>
         </div>
@@ -232,12 +227,13 @@ export default function ScanPage() {
 
           <div className="action-bar">
             {photos.length < MAX_RECEIPT_PHOTOS && (
-              /* "multiple" lets people pick several sections from their photo library at once. */
-              <label className={`button file-button ${photos.length === 0 ? "button--primary button--large" : ""}`}>
-                <Icon name="camera" size={photos.length === 0 ? 22 : 18} />
-                {photos.length === 0 ? PICK_PHOTO : "Add the next section"}
-                <input type="file" accept="image/*" multiple onChange={handleAddReceiptPhotos} />
-              </label>
+              <PhotoButtons
+                onChange={handleAddReceiptPhotos}
+                multiple
+                large={photos.length === 0}
+                takeLabel={photos.length === 0 ? "Take photo" : "Take next section"}
+                chooseLabel={photos.length === 0 ? "Choose from photos" : "Choose next section"}
+              />
             )}
             {photos.length > 0 && (
               <button className="button button--primary" onClick={() => readPhotos(photos.map((photo) => photo.file))}>
@@ -328,6 +324,44 @@ export default function ScanPage() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Photo buttons for scanning.
+ *
+ * "Take photo" uses capture="environment", which tells the phone to open the
+ * back camera straight away. "Choose from photos" leaves capture off, so the
+ * phone opens the photo library instead. (One button can't reliably do both:
+ * newer iPhones skip the "Take Photo" option unless capture is set.)
+ *
+ * The hosted copy on claude.ai can't use the camera, so it only shows "Choose a photo".
+ */
+function PhotoButtons({ onChange, multiple = false, large = false, takeLabel = "Take photo", chooseLabel = "Choose from photos" }) {
+  const size = large ? 22 : 18;
+  const sizeClass = large ? "button--large" : "";
+
+  if (!backend.features.camera) {
+    return (
+      <label className={`button button--primary file-button ${sizeClass}`}>
+        <Icon name="photo" size={size} /> Choose a photo
+        <input type="file" accept="image/*" multiple={multiple} onChange={onChange} />
+      </label>
+    );
+  }
+
+  return (
+    <div className="photo-buttons">
+      <label className={`button button--primary file-button ${sizeClass}`}>
+        <Icon name="camera" size={size} /> {takeLabel}
+        <input type="file" accept="image/*" capture="environment" onChange={onChange} />
+      </label>
+      {/* "multiple" lets people pick several receipt sections from the library at once. */}
+      <label className="button file-button">
+        <Icon name="photo" size={18} /> {chooseLabel}
+        <input type="file" accept="image/*" multiple={multiple} onChange={onChange} />
+      </label>
     </div>
   );
 }

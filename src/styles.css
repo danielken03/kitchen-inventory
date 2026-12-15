@@ -1209,6 +1209,14 @@ textarea:focus {
   font-size: 0; /* keeps the invisible input from widening the button */
 }
 
+/* "Take photo" + "Choose from photos" side by side (wraps on small phones) */
+.photo-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
 /* "Add food" chooser */
 .choice-list {
   display: flex;
