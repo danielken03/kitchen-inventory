@@ -62,7 +62,8 @@ jobs:
           #     PINTEREST_APP_SECRET GitHub secret exists (then it's replaced).
           save_secret () {
             NAME="$1"; VALUE="$2"; PLACEHOLDER="$3"
-            CURRENT="$($FB functions:secrets:access "$NAME" 2>/dev/null || true)"
+            # Only trust the output if the command succeeded (on failure it prints an error message).
+            if ! CURRENT="$($FB functions:secrets:access "$NAME" 2>/dev/null)"; then CURRENT=""; fi
             if [ -n "$VALUE" ] && { [ -z "$CURRENT" ] || [ "$CURRENT" = "not-configured" ]; }; then
               printf '%s' "$VALUE" | $FB functions:secrets:set "$NAME" --data-file=-
             elif [ -z "$CURRENT" ] && [ -n "$PLACEHOLDER" ]; then
