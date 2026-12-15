@@ -10,8 +10,12 @@
 # It signs in to Firebase with a service account key saved in the repo's
 # secrets as FIREBASE_SERVICE_ACCOUNT (Settings > Secrets and variables > Actions).
 #
-# Server functions (scanning, recipe import, Pinterest) are NOT deployed yet.
-# They get added here once the Anthropic API key is set up.
+# It also deploys two server functions:
+#   aiExtract           - receipt / label / recipe-text scanning (uses Claude)
+#   importRecipeFromUrl - reads a recipe from a website link
+# The Anthropic key comes from the repo secret ANTHROPIC_API_KEY. The first
+# deploy copies it into Google Secret Manager; after that it's left alone.
+# Pinterest functions are added once the Pinterest app exists.
 # ------------------------------------------------------------------
 name: Deploy to Firebase
 
@@ -32,7 +36,9 @@ jobs:
           cache: npm
 
       - name: Install packages
-        run: npm ci
+        run: |
+          npm ci
+          (cd functions && npm ci)
 
       - name: Run tests
         run: npm test
@@ -40,11 +46,24 @@ jobs:
       - name: Build the website
         run: npm run build
 
-      - name: Deploy website and database rules
+      - name: Deploy website, database rules and server functions
         env:
           SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           echo "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx --yes firebase-tools@latest deploy --only hosting,firestore \
-            --project kitchen-by-kenndoesdev --non-interactive
+          FB="npx --yes firebase-tools@latest --project kitchen-by-kenndoesdev --non-interactive"
+
+          # Save the Anthropic key in Google Secret Manager the first time only.
+          if ! $FB functions:secrets:access ANTHROPIC_API_KEY > /dev/null 2>&1; then
+            if [ -z "$ANTHROPIC_API_KEY" ]; then
+              echo "::error::Add the ANTHROPIC_API_KEY secret in GitHub (Settings > Secrets and variables > Actions)."
+              exit 1
+            fi
+            printf '%s' "$ANTHROPIC_API_KEY" | $FB functions:secrets:set ANTHROPIC_API_KEY --data-file=-
+          fi
+
+          # --force: lets Firebase set up automatic cleanup of old function builds.
+          $FB deploy --force \
+            --only hosting,firestore,functions:aiExtract,functions:importRecipeFromUrl
