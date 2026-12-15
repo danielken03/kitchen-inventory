@@ -1,0 +1,19 @@
+# Installed packages (recreated by "npm install")
+node_modules/
+functions/node_modules/
+
+# Built website (recreated by "npm run build")
+dist/
+
+# Your private settings - never upload these to GitHub
+.env.local
+functions/.env.local
+functions/.secret.local
+
+# Firebase tool files
+.firebase/
+*.log
+.DS_Store
+
+# Hosted copy build folder (the finished file is in hosted/)
+dist-hosted/

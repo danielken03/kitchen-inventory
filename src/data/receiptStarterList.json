@@ -1,0 +1,45 @@
+{
+  "_about": [
+    "The receipt STARTER LIST: built into the app, used by everyone, never shown on screen.",
+    "",
+    "codes: common shorthand printed on receipts. Sent to the AI as hints on every receipt scan.",
+    "items: whole receipt lines whose meaning is known for sure. When a scanned line matches one",
+    "       exactly, its name and category are used directly, no guessing.",
+    "",
+    "How it grows: scan your own receipts, fix anything wrong on the review screen, then",
+    "Settings > 'Receipt starter list' (only the app owner sees it) > 'Copy for the starter list',",
+    "and paste the copied entries into the items list below. See docs/06-making-changes.md.",
+    "",
+    "Each person's own fixes are saved separately in their account and take priority over this list."
+  ],
+
+  "codes": [
+    { "code": "GV", "meaning": "Great Value (Walmart store brand)" },
+    { "code": "MM", "meaning": "Member's Mark (Sam's Club store brand)" },
+    { "code": "KS", "meaning": "Kirkland Signature (Costco store brand)" },
+    { "code": "ORG", "meaning": "organic" },
+    { "code": "CHKN", "meaning": "chicken" },
+    { "code": "BRST", "meaning": "breast" },
+    { "code": "BNLS", "meaning": "boneless" },
+    { "code": "SKNLS", "meaning": "skinless" },
+    { "code": "GRND", "meaning": "ground" },
+    { "code": "WHL", "meaning": "whole" },
+    { "code": "LF", "meaning": "low fat" },
+    { "code": "FF", "meaning": "fat free" },
+    { "code": "RF", "meaning": "reduced fat" },
+    { "code": "HVY CRM", "meaning": "heavy cream" },
+    { "code": "SHRD", "meaning": "shredded" },
+    { "code": "CHDR", "meaning": "cheddar" },
+    { "code": "MOZZ", "meaning": "mozzarella" },
+    { "code": "BTR", "meaning": "butter" },
+    { "code": "YGRT", "meaning": "yogurt" },
+    { "code": "OJ", "meaning": "orange juice" },
+    { "code": "PB", "meaning": "peanut butter" },
+    { "code": "EVOO", "meaning": "extra virgin olive oil" },
+    { "code": "DZ", "meaning": "dozen" },
+    { "code": "EA", "meaning": "each" },
+    { "code": "CT", "meaning": "count" }
+  ],
+
+  "items": []
+}

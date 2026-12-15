@@ -1,0 +1,399 @@
+// ------------------------------------------------------------------
+// Cloud Functions: server code that runs on Google's computers.
+//
+// The website calls these by name (see src/backend/firebase/index.js).
+// They exist because secret keys (Pinterest, Anthropic) must stay
+// private, and because reading recipe blogs has to happen from a server
+// (browsers block websites from downloading other websites' pages).
+//
+//   aiExtract            -> AI reads a receipt photo, label photo or recipe text
+//   importRecipeFromUrl  -> reads a recipe from a blog link
+//   getPinterestAuthUrl  -> makes the "approve this app" link for Pinterest
+//   connectPinterest     -> finishes connecting after the user approves
+//   syncPinterestPins    -> copies boards + pins into the database and reads recipes
+//   disconnectPinterest  -> removes the connection and the copied pins
+//
+// You only need to set up the parts you use: AI features need the
+// ANTHROPIC_API_KEY secret, Pinterest features need the Pinterest
+// settings. See docs/04-server-setup.md.
+// ------------------------------------------------------------------
+const crypto = require("crypto");
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { setGlobalOptions } = require("firebase-functions/v2");
+const { defineSecret, defineString } = require("firebase-functions/params");
+const { initializeApp } = require("firebase-admin/app");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+
+const { buildAuthorizeUrl, requestTokens, pinterestGet, getAllPages, pickImageUrl } = require("./pinterest");
+const { readRecipeFromPage } = require("./recipeReader");
+const { aiExtract } = require("./aiExtract");
+
+// ---- Settings (see functions/.env.example) ----
+// (The defaults let you deploy the AI functions before Pinterest is set up.)
+const PINTEREST_APP_ID = defineString("PINTEREST_APP_ID", { default: "" });
+const PINTEREST_REDIRECT_URIS = defineString("PINTEREST_REDIRECT_URIS", { default: "" });
+const PINTEREST_APP_SECRET = defineSecret("PINTEREST_APP_SECRET"); // stored in Google Secret Manager
+const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY"); // stored in Google Secret Manager
+
+// Each person can use the AI this many times per day. Protects your
+// Anthropic bill if something goes wrong. Change it if you need more.
+const AI_DAILY_LIMIT = 60;
+
+// Run near the US middle, and never start more than 10 copies at once (keeps costs safe).
+setGlobalOptions({ region: "us-central1", maxInstances: 10 });
+
+initializeApp();
+const db = getFirestore();
+
+// How many blog pages to read per sync. Reading pages is the slow part,
+// so we do a batch each time and pick up where we left off next sync.
+const MAX_PAGES_TO_READ_PER_SYNC = 40;
+const PAGES_TO_READ_AT_ONCE = 5;
+
+// ------------------------------------------------------------------
+// Small helpers
+// ------------------------------------------------------------------
+
+/** Makes sure the caller is signed in, and returns their user id. */
+function requireSignedIn(request) {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Please sign in first.");
+  }
+  return request.auth.uid;
+}
+
+/** Pinterest settings must be filled in before the Pinterest functions can work. */
+function requirePinterestSettings() {
+  if (!PINTEREST_APP_ID.value()) {
+    throw new HttpsError("failed-precondition", "Pinterest isn't set up on the server yet. See docs/04-server-setup.md.");
+  }
+}
+
+function allowedRedirectUris() {
+  return PINTEREST_REDIRECT_URIS.value()
+    .split(",")
+    .map((uri) => uri.trim())
+    .filter(Boolean);
+}
+
+/** Saves Pinterest tokens where only the server can read them. */
+async function saveTokens(uid, tokens, previous = {}) {
+  await db
+    .collection("pinterestTokens")
+    .doc(uid)
+    .set({
+      accessToken: tokens.access_token,
+      // Pinterest doesn't always send a new refresh token; keep the old one if so.
+      refreshToken: tokens.refresh_token || previous.refreshToken || null,
+      accessTokenExpiresAt: Date.now() + (tokens.expires_in || 0) * 1000,
+      updatedAt: Date.now(),
+    });
+}
+
+/** Returns a working access token, renewing it first if it has expired. */
+async function getValidAccessToken(uid) {
+  const tokenDoc = await db.collection("pinterestTokens").doc(uid).get();
+  if (!tokenDoc.exists) {
+    throw new HttpsError("failed-precondition", "Pinterest isn't connected. Connect it in Settings first.");
+  }
+
+  const saved = tokenDoc.data();
+  const oneMinute = 60 * 1000;
+  if (saved.accessTokenExpiresAt - oneMinute > Date.now()) {
+    return saved.accessToken; // still good
+  }
+
+  if (!saved.refreshToken) {
+    throw new HttpsError("failed-precondition", "Your Pinterest login expired. Please disconnect and connect again.");
+  }
+
+  const tokens = await requestTokens({
+    appId: PINTEREST_APP_ID.value(),
+    appSecret: PINTEREST_APP_SECRET.value(),
+    form: { grant_type: "refresh_token", refresh_token: saved.refreshToken },
+  });
+  await saveTokens(uid, tokens, saved);
+  return tokens.access_token;
+}
+
+/** Runs `task` on every item, a few at a time (so we don't open 40 pages at once). */
+async function runInGroups(items, groupSize, task) {
+  for (let i = 0; i < items.length; i += groupSize) {
+    const group = items.slice(i, i + groupSize);
+    await Promise.all(group.map(task));
+  }
+}
+
+// ------------------------------------------------------------------
+// 1. Make the Pinterest approval link
+// ------------------------------------------------------------------
+exports.getPinterestAuthUrl = onCall(async (request) => {
+  const uid = requireSignedIn(request);
+  requirePinterestSettings();
+  const redirectUri = request.data?.redirectUri;
+
+  if (!allowedRedirectUris().includes(redirectUri)) {
+    throw new HttpsError(
+      "invalid-argument",
+      `This address isn't allowed for Pinterest yet: ${redirectUri}. Add it to PINTEREST_REDIRECT_URIS in functions/.env and to your Pinterest app settings.`
+    );
+  }
+
+  // A random one-time code. When Pinterest sends the user back, we check
+  // this code to make sure the request really started here.
+  const state = crypto.randomBytes(24).toString("hex");
+  await db.collection("pinterestStates").doc(state).set({
+    uid,
+    redirectUri,
+    createdAt: Date.now(),
+  });
+
+  return { url: buildAuthorizeUrl({ appId: PINTEREST_APP_ID.value(), redirectUri, state }) };
+});
+
+// ------------------------------------------------------------------
+// 2. Finish connecting after the user approves on Pinterest
+// ------------------------------------------------------------------
+exports.connectPinterest = onCall({ secrets: [PINTEREST_APP_SECRET] }, async (request) => {
+  const uid = requireSignedIn(request);
+  const { code, state } = request.data || {};
+  if (!code || !state) {
+    throw new HttpsError("invalid-argument", "Missing information from Pinterest. Please try again.");
+  }
+
+  // Check the one-time code, then delete it so it can't be reused.
+  const stateRef = db.collection("pinterestStates").doc(state);
+  const stateDoc = await stateRef.get();
+  if (!stateDoc.exists || stateDoc.data().uid !== uid) {
+    throw new HttpsError("permission-denied", "This Pinterest link is invalid. Please try connecting again.");
+  }
+  const { redirectUri, createdAt } = stateDoc.data();
+  await stateRef.delete();
+
+  const fifteenMinutes = 15 * 60 * 1000;
+  if (createdAt && Date.now() - createdAt > fifteenMinutes) {
+    throw new HttpsError("deadline-exceeded", "That took too long. Please try connecting again.");
+  }
+
+  // Trade the one-time code for login tokens.
+  const tokens = await requestTokens({
+    appId: PINTEREST_APP_ID.value(),
+    appSecret: PINTEREST_APP_SECRET.value(),
+    form: { grant_type: "authorization_code", code, redirect_uri: redirectUri },
+  });
+  await saveTokens(uid, tokens);
+
+  // Get their Pinterest username to show in Settings.
+  const account = await pinterestGet(tokens.access_token, "/user_account");
+
+  await db.collection("users").doc(uid).set(
+    {
+      pinterestConnected: true,
+      pinterestUsername: account.username || null,
+      pinterestConnectedAt: Date.now(),
+    },
+    { merge: true }
+  );
+
+  return { username: account.username || null };
+});
+
+// ------------------------------------------------------------------
+// 3. Copy boards and pins into the database, and read recipe ingredients
+// ------------------------------------------------------------------
+exports.syncPinterestPins = onCall(
+  { secrets: [PINTEREST_APP_SECRET], timeoutSeconds: 300, memory: "512MiB" },
+  async (request) => {
+    const uid = requireSignedIn(request);
+    const accessToken = await getValidAccessToken(uid);
+
+    // Step A: get every board, then every pin on each board.
+    const boards = await getAllPages(accessToken, "/boards");
+    const pinsWithBoards = [];
+    for (const board of boards) {
+      const pins = await getAllPages(accessToken, `/boards/${board.id}/pins`);
+      for (const pin of pins) {
+        pinsWithBoards.push({ pin, board });
+      }
+    }
+
+    // Step B: look at what we already saved, so we don't re-read blogs we've already read.
+    const pinsCollection = db.collection("users").doc(uid).collection("pinterestPins");
+    const savedSnapshot = await pinsCollection.get();
+    const savedPins = new Map(savedSnapshot.docs.map((doc) => [doc.id, doc.data()]));
+
+    // "readable" is null/missing for pins whose blog we haven't checked yet.
+    const pinsToRead = pinsWithBoards
+      .filter(({ pin }) => pin.link && savedPins.get(pin.id)?.readable == null)
+      .slice(0, MAX_PAGES_TO_READ_PER_SYNC);
+
+    // Step C: read those blogs, a few at a time.
+    const recipesFound = new Map(); // pin id -> { title, ingredientLines } or null
+    await runInGroups(pinsToRead, PAGES_TO_READ_AT_ONCE, async ({ pin }) => {
+      recipesFound.set(pin.id, await readRecipeFromPage(pin.link));
+    });
+
+    // Step D: save everything. BulkWriter handles large numbers of writes for us.
+    const writer = db.bulkWriter();
+    let stillToRead = 0;
+
+    for (const { pin, board } of pinsWithBoards) {
+      const previous = savedPins.get(pin.id) || {};
+
+      let readable = previous.readable ?? null;
+      let ingredientLines = previous.ingredientLines || [];
+      let recipeTitle = previous.recipeTitle || null;
+
+      if (!pin.link) {
+        readable = false; // a pin with no link has no blog to read
+        ingredientLines = [];
+      } else if (recipesFound.has(pin.id)) {
+        const recipe = recipesFound.get(pin.id);
+        readable = Boolean(recipe && recipe.ingredientLines.length > 0);
+        ingredientLines = recipe?.ingredientLines || [];
+        recipeTitle = recipe?.title || null;
+      }
+
+      if (readable == null) stillToRead += 1;
+
+      writer.set(pinsCollection.doc(pin.id), {
+        pinId: pin.id,
+        title: pin.title || "",
+        description: pin.description || "",
+        link: pin.link || null,
+        imageUrl: pickImageUrl(pin),
+        boardId: board.id,
+        boardName: board.name || "",
+        readable,
+        ingredientLines,
+        recipeTitle,
+        syncedAt: Date.now(),
+      });
+    }
+
+    // Remove pins that were deleted on Pinterest.
+    const currentPinIds = new Set(pinsWithBoards.map(({ pin }) => pin.id));
+    for (const savedId of savedPins.keys()) {
+      if (!currentPinIds.has(savedId)) writer.delete(pinsCollection.doc(savedId));
+    }
+
+    await writer.close();
+
+    await db.collection("users").doc(uid).set(
+      {
+        pinterestLastSyncedAt: Date.now(),
+        pinterestPinCount: pinsWithBoards.length,
+      },
+      { merge: true }
+    );
+
+    return {
+      pinCount: pinsWithBoards.length,
+      readCount: pinsToRead.length,
+      remainingToRead: stillToRead,
+    };
+  }
+);
+
+// ------------------------------------------------------------------
+// 4. Disconnect Pinterest
+// ------------------------------------------------------------------
+exports.disconnectPinterest = onCall(async (request) => {
+  const uid = requireSignedIn(request);
+
+  await db.collection("pinterestTokens").doc(uid).delete();
+
+  // Delete the copied pins. (Nothing is deleted on Pinterest itself.)
+  const pinsCollection = db.collection("users").doc(uid).collection("pinterestPins");
+  const pins = await pinsCollection.get();
+  const writer = db.bulkWriter();
+  pins.docs.forEach((doc) => writer.delete(doc.ref));
+  await writer.close();
+
+  await db.collection("users").doc(uid).set(
+    {
+      pinterestConnected: false,
+      pinterestUsername: FieldValue.delete(),
+      pinterestLastSyncedAt: FieldValue.delete(),
+      pinterestPinCount: FieldValue.delete(),
+    },
+    { merge: true }
+  );
+
+  return { ok: true };
+});
+
+// ------------------------------------------------------------------
+// 5. AI: read a receipt photo, a product label photo, or recipe text
+// ------------------------------------------------------------------
+exports.aiExtract = onCall(
+  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, memory: "512MiB" },
+  async (request) => {
+    const uid = requireSignedIn(request);
+    if (!ANTHROPIC_API_KEY.value()) {
+      throw new HttpsError("failed-precondition", "AI scanning isn't set up on the server yet. See docs/04-server-setup.md.");
+    }
+    await countAiUse(uid);
+    return aiExtract(request.data, ANTHROPIC_API_KEY.value());
+  }
+);
+
+/**
+ * Counts AI uses per person per day, and refuses past AI_DAILY_LIMIT.
+ * Stored in aiUsage/{uid} as { day: "2026-11-12", count: 3 }.
+ * (The website can't read or change this collection; see firestore.rules.)
+ */
+async function countAiUse(uid) {
+  const ref = db.collection("aiUsage").doc(uid);
+  const today = new Date().toISOString().slice(0, 10);
+
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    const saved = snapshot.exists ? snapshot.data() : {};
+    const count = saved.day === today ? saved.count || 0 : 0;
+    if (count >= AI_DAILY_LIMIT) {
+      throw new HttpsError("resource-exhausted", `You've reached today's limit of ${AI_DAILY_LIMIT} scans. It resets tomorrow.`);
+    }
+    transaction.set(ref, { day: today, count: count + 1 });
+  });
+}
+
+// ------------------------------------------------------------------
+// 6. Import a recipe from a web link
+// ------------------------------------------------------------------
+exports.importRecipeFromUrl = onCall({ timeoutSeconds: 30 }, async (request) => {
+  requireSignedIn(request);
+  const url = String(request.data?.url || "").trim();
+
+  if (!isSafePublicUrl(url)) {
+    throw new HttpsError("invalid-argument", "Please use a normal web address that starts with https://");
+  }
+
+  const recipe = await readRecipeFromPage(url);
+  if (!recipe) {
+    throw new HttpsError(
+      "not-found",
+      "Couldn't find a recipe on that page. Some sites block this; try copying the recipe text and using \"Paste a recipe\" instead."
+    );
+  }
+  return recipe;
+});
+
+/**
+ * Only allow normal public https websites. This stops someone from
+ * using our server to reach private addresses (like the server's own
+ * internal network), a trick known as SSRF.
+ */
+function isSafePublicUrl(text) {
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:") return false;
+  const host = url.hostname.toLowerCase();
+  const looksLikeIpAddress = /^[\d.]+$/.test(host) || host.includes(":");
+  const privateName = host === "localhost" || host.endsWith(".local") || host.endsWith(".internal");
+  return !looksLikeIpAddress && !privateName && host.includes(".");
+}

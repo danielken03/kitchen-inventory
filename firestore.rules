@@ -1,0 +1,38 @@
+rules_version = '2';
+
+// ------------------------------------------------------------------
+// Firestore security rules
+//
+// These rules run on Google's servers and decide who can read or write
+// each piece of data. The website code can't get around them.
+//
+// How the data is laid out:
+//   users/{userId}                     -> the user's profile + Pinterest status
+//   users/{userId}/pantry/{id}         -> one package of food in the house
+//   users/{userId}/recipes/{id}        -> a recipe the user typed in
+//   users/{userId}/staples/{id}        -> "always have" ingredients
+//   users/{userId}/shoppingList/{id}   -> shopping list items
+//   users/{userId}/pinterestPins/{id}  -> copies of their Pinterest pins
+//
+//   pinterestTokens/{userId}  -> Pinterest login tokens (SERVER ONLY)
+//   pinterestStates/{state}   -> short-lived login check codes (SERVER ONLY)
+//   aiUsage/{userId}          -> how many AI scans each person used today (SERVER ONLY)
+// ------------------------------------------------------------------
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // A signed-in user can read and write ONLY their own user document...
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+
+      // ...and everything inside it (pantry, recipes, staples, etc.).
+      match /{subcollection=**} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    // pinterestTokens, pinterestStates and aiUsage have no rules here, which means
+    // NO website user can read or write them. Only the Cloud Functions
+    // (which use admin access on the server) can touch them.
+  }
+}

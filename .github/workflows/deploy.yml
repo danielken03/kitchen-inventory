@@ -1,0 +1,50 @@
+# ------------------------------------------------------------------
+# Deploys the website to Firebase every time code is pushed to "main".
+#
+# What it does, in order:
+#   1. Gets the code and installs packages
+#   2. Runs the tests (stops here if any fail, so a broken app never goes live)
+#   3. Builds the website (dist/)
+#   4. Uploads the website and the database security rules to Firebase
+#
+# It signs in to Firebase with a service account key saved in the repo's
+# secrets as FIREBASE_SERVICE_ACCOUNT (Settings > Secrets and variables > Actions).
+#
+# Server functions (scanning, recipe import, Pinterest) are NOT deployed yet.
+# They get added here once the Anthropic API key is set up.
+# ------------------------------------------------------------------
+name: Deploy to Firebase
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # lets you run it by hand from the Actions tab
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build the website
+        run: npm run build
+
+      - name: Deploy website and database rules
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          echo "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@latest deploy --only hosting,firestore \
+            --project kitchen-by-kenndoesdev --non-interactive
