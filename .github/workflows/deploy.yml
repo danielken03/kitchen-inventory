@@ -74,7 +74,6 @@ jobs:
             fi
           }
           save_secret ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY" ""
-          save_secret PINTEREST_APP_SECRET "$PINTEREST_APP_SECRET" "not-configured"
 
           # --force: lets Firebase set up automatic cleanup of old function builds.
           $FB deploy --force \

@@ -84,7 +84,8 @@ const firebaseBackend = {
   routerType: "browser",
   features: {
     googleSignIn: true,
-    pinterest: true,
+    // Turned on by VITE_PINTEREST_ENABLED=true in .env.production once the Pinterest app is set up.
+    pinterest: import.meta.env.VITE_PINTEREST_ENABLED === "true",
     barcodeLookup: true,
     recipeUrlImport: true,
     aiScan: true,

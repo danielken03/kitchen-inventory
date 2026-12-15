@@ -32,7 +32,11 @@ const { aiExtract } = require("./aiExtract");
 // (The defaults let you deploy the AI functions before Pinterest is set up.)
 const PINTEREST_APP_ID = defineString("PINTEREST_APP_ID", { default: "" });
 const PINTEREST_REDIRECT_URIS = defineString("PINTEREST_REDIRECT_URIS", { default: "" });
-const PINTEREST_APP_SECRET = defineSecret("PINTEREST_APP_SECRET"); // stored in Google Secret Manager
+// Pinterest is switched on with PINTEREST_ENABLED=true in functions/.env.
+// While it's off, the Pinterest secret isn't needed and the two functions
+// that use it (connectPinterest, syncPinterestPins) aren't deployed.
+const PINTEREST_ENABLED = process.env.PINTEREST_ENABLED === "true";
+const PINTEREST_APP_SECRET = PINTEREST_ENABLED ? defineSecret("PINTEREST_APP_SECRET") : null; // stored in Google Secret Manager
 const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY"); // stored in Google Secret Manager
 
 // Each person can use the AI this many times per day. Protects your
@@ -154,6 +158,7 @@ exports.getPinterestAuthUrl = onCall(async (request) => {
 // ------------------------------------------------------------------
 // 2. Finish connecting after the user approves on Pinterest
 // ------------------------------------------------------------------
+if (PINTEREST_ENABLED) {
 exports.connectPinterest = onCall({ secrets: [PINTEREST_APP_SECRET] }, async (request) => {
   const uid = requireSignedIn(request);
   const { code, state } = request.data || {};
@@ -197,10 +202,12 @@ exports.connectPinterest = onCall({ secrets: [PINTEREST_APP_SECRET] }, async (re
 
   return { username: account.username || null };
 });
+}
 
 // ------------------------------------------------------------------
 // 3. Copy boards and pins into the database, and read recipe ingredients
 // ------------------------------------------------------------------
+if (PINTEREST_ENABLED) {
 exports.syncPinterestPins = onCall(
   { secrets: [PINTEREST_APP_SECRET], timeoutSeconds: 300, memory: "512MiB" },
   async (request) => {
@@ -294,6 +301,7 @@ exports.syncPinterestPins = onCall(
     };
   }
 );
+}
 
 // ------------------------------------------------------------------
 // 4. Disconnect Pinterest
