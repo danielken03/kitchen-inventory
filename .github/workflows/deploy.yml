@@ -50,19 +50,30 @@ jobs:
         env:
           SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PINTEREST_APP_SECRET: ${{ secrets.PINTEREST_APP_SECRET }}
         run: |
           echo "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           FB="npx --yes firebase-tools@latest --project kitchen-by-kenndoesdev --non-interactive"
 
-          # Save the Anthropic key in Google Secret Manager the first time only.
-          if ! $FB functions:secrets:access ANTHROPIC_API_KEY > /dev/null 2>&1; then
-            if [ -z "$ANTHROPIC_API_KEY" ]; then
-              echo "::error::Add the ANTHROPIC_API_KEY secret in GitHub (Settings > Secrets and variables > Actions)."
+          # Copy secrets from GitHub into Google Secret Manager.
+          #   - If Google doesn't have it yet, save the GitHub value.
+          #   - Pinterest isn't set up yet, so it gets a placeholder until the
+          #     PINTEREST_APP_SECRET GitHub secret exists (then it's replaced).
+          save_secret () {
+            NAME="$1"; VALUE="$2"; PLACEHOLDER="$3"
+            CURRENT="$($FB functions:secrets:access "$NAME" 2>/dev/null || true)"
+            if [ -n "$VALUE" ] && { [ -z "$CURRENT" ] || [ "$CURRENT" = "not-configured" ]; }; then
+              printf '%s' "$VALUE" | $FB functions:secrets:set "$NAME" --data-file=-
+            elif [ -z "$CURRENT" ] && [ -n "$PLACEHOLDER" ]; then
+              printf '%s' "$PLACEHOLDER" | $FB functions:secrets:set "$NAME" --data-file=-
+            elif [ -z "$CURRENT" ]; then
+              echo "::error::Add the $NAME secret in GitHub (Settings > Secrets and variables > Actions)."
               exit 1
             fi
-            printf '%s' "$ANTHROPIC_API_KEY" | $FB functions:secrets:set ANTHROPIC_API_KEY --data-file=-
-          fi
+          }
+          save_secret ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY" ""
+          save_secret PINTEREST_APP_SECRET "$PINTEREST_APP_SECRET" "not-configured"
 
           # --force: lets Firebase set up automatic cleanup of old function builds.
           $FB deploy --force \
