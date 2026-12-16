@@ -171,3 +171,42 @@ test("findCorrections saves only real fixes", () => {
   assert.equal(fixes.length, 1);
   assert.deepEqual([fixes[0].receiptText, fixes[0].name, fixes[0].store], ["GV CHKN BRST", "Chicken breast", "Publix"]);
 });
+
+// ---- Receipt scans take bought items off the shopping list ----
+import { planShoppingUpdates } from "../src/lib/shoppingAfterReceipt.js";
+
+test("receipt subtracts the amount bought from the shopping list", () => {
+  const list = [
+    { id: "a", name: "Green beans", ingredientKey: "green bean", quantity: 5, unit: "can", checked: true },
+    { id: "b", name: "Avocados", ingredientKey: "avocado", quantity: 2, unit: "", checked: false },
+    { id: "c", name: "Chicken breast", ingredientKey: "chicken breast", quantity: 2, unit: "lb", checked: false },
+    { id: "d", name: "Milk", ingredientKey: "milk", quantity: 1, unit: "", checked: false },
+  ];
+  const bought = [
+    { name: "Green beans", quantity: 2, unit: "count" }, // 5 cans - 2 = 3 left
+    { name: "Avocado", quantity: 2, unit: "count" }, //     all bought -> removed
+    { name: "Boneless skinless chicken breast", quantity: 16, unit: "oz" }, // 2 lb - 1 lb = 1 left
+    { name: "Bananas", quantity: 3, unit: "count" }, //      not on the list -> ignored
+  ];
+  const { operations } = planShoppingUpdates(list, bought);
+  assert.deepEqual(operations, [
+    { op: "update", collection: "shoppingList", id: "a", data: { quantity: 3, checked: false } },
+    { op: "delete", collection: "shoppingList", id: "b" },
+    { op: "update", collection: "shoppingList", id: "c", data: { quantity: 1, checked: false } },
+  ]);
+});
+
+test("receipt: a weight bought against a plain count line counts as one", () => {
+  const list = [{ id: "a", name: "Chicken breast", quantity: 1, unit: "" }];
+  const { operations } = planShoppingUpdates(list, [{ name: "Chicken breast", quantity: 2.3, unit: "lb" }]);
+  assert.deepEqual(operations, [{ op: "delete", collection: "shoppingList", id: "a" }]);
+});
+
+test("receipt: two receipt lines of the same food add up", () => {
+  const list = [{ id: "a", name: "Green beans", quantity: 5, unit: "can" }];
+  const { operations } = planShoppingUpdates(list, [
+    { name: "Green beans", quantity: 1, unit: "can" },
+    { name: "Green beans", quantity: 1, unit: "can" },
+  ]);
+  assert.deepEqual(operations, [{ op: "update", collection: "shoppingList", id: "a", data: { quantity: 3, checked: false } }]);
+});

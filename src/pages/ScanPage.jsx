@@ -22,10 +22,12 @@ import { useData } from "../context/DataContext";
 import { useToast } from "../context/FeedbackContext";
 import { scanReceipt } from "../services/scanService";
 import { addPantryItems } from "../services/pantryService";
+import { readPreferences } from "../lib/preferences.js";
+import { planShoppingUpdates } from "../lib/shoppingAfterReceipt.js";
+import backend from "@backend";
 import { saveCorrections } from "../services/correctionService";
 import { findCorrections } from "../lib/receiptCorrections.js";
 import { useAuth } from "../context/AuthContext";
-import backend from "@backend";
 import PantryItemFields from "../components/PantryItemFields";
 import { emptyItem } from "../components/AddPantryItemModal";
 import Icon from "../components/Icon";
@@ -54,7 +56,7 @@ export default function ScanPage() {
 
   const navigate = useNavigate();
   const toast = useToast();
-  const { uid, pantryGroups, correctionMap } = useData();
+  const { uid, pantryGroups, correctionMap, profile, shoppingList } = useData();
   const { user } = useAuth();
 
   const [step, setStep] = useState("pick"); // "pick" | "reading" | "review"
@@ -133,7 +135,16 @@ export default function ScanPage() {
     try {
       await rememberFixes();
       await addPantryItems(uid, chosen);
-      toast(`Added ${chosen.length} ${chosen.length === 1 ? "item" : "items"} to your pantry`);
+      let note = "";
+      // Settings → Preferences: take what was bought off the shopping list (by amount).
+      if (readPreferences(profile).clearListAfterReceipt) {
+        const { operations, changed } = planShoppingUpdates(shoppingList, chosen);
+        if (operations.length > 0) {
+          await backend.writeMany(uid, operations);
+          note = ` and updated ${changed.length} on your shopping list`;
+        }
+      }
+      toast(`Added ${chosen.length} ${chosen.length === 1 ? "item" : "items"} to your pantry${note}`);
       navigate("/pantry");
     } catch (err) {
       setError(err.message || "Couldn't save. Please try again.");

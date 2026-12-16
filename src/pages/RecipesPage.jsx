@@ -15,6 +15,7 @@ import { useData } from "../context/DataContext";
 import { useConfirm, useToast } from "../context/FeedbackContext";
 import { removeRecipes } from "../services/recipeService";
 import { sortByMatch } from "../lib/matching.js";
+import { readPreferences } from "../lib/preferences.js";
 import RecipeCard from "../components/RecipeCard";
 import Icon from "../components/Icon";
 
@@ -44,6 +45,15 @@ export default function RecipesPage() {
   const searchText = search.trim().toLowerCase();
   if (searchText) visible = visible.filter((recipe) => recipe.title.toLowerCase().includes(searchText));
   if (readyOnly) visible = visible.filter((recipe) => recipe.match.status === "ready");
+
+  // Settings → Preferences: on "What can I make?", hide recipes missing too much.
+  const { maxMissing } = readPreferences(profile);
+  let hiddenByMissing = 0;
+  if (activeTab === "suggestions" && maxMissing != null) {
+    const before = visible.length;
+    visible = visible.filter((recipe) => recipe.match.status !== "missing" || recipe.match.missing.length <= maxMissing);
+    hiddenByMissing = before - visible.length;
+  }
 
   // 3. Sort: best matches first, except "My recipes" which is A–Z.
   visible = activeTab === "manual" ? [...visible].sort((a, b) => a.title.localeCompare(b.title)) : sortByMatch(visible);
@@ -162,6 +172,12 @@ export default function RecipesPage() {
       )}
 
       {recipes.length > 0 && visible.length === 0 && <p className="muted">No recipes match.</p>}
+      {hiddenByMissing > 0 && (
+        <p className="muted small">
+          {hiddenByMissing} {hiddenByMissing === 1 ? "recipe is" : "recipes are"} hidden for missing more than {maxMissing}{" "}
+          {maxMissing === 1 ? "ingredient" : "ingredients"} (<Link to="/settings/preferences">change</Link>).
+        </p>
+      )}
 
       <div className="recipe-grid">
         {visible.map((recipe) => (

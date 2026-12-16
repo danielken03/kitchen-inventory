@@ -17,16 +17,21 @@ import { addIngredientsToList } from "../services/shoppingService";
 import { siteNameFromLink } from "../lib/recipes.js";
 import FinishCookingModal from "../components/FinishCookingModal";
 import Icon from "../components/Icon";
+import { readPreferences } from "../lib/preferences.js";
+import { useWakeLock } from "../lib/useWakeLock.js";
 
 export default function RecipeDetailPage() {
   const { source, id } = useParams(); // from the address: /recipes/:source/:id
   const navigate = useNavigate();
   const confirm = useConfirm();
   const toast = useToast();
-  const { uid, recipes, shoppingList } = useData();
+  const { uid, recipes, shoppingList, profile } = useData();
   const [showFinish, setShowFinish] = useState(false);
 
   const recipe = recipes.find((r) => r.source === source && r.id === id);
+
+  // Settings → Preferences → "Keep screen awake on recipes".
+  useWakeLock(Boolean(recipe) && readPreferences(profile).keepAwake);
 
   if (!recipe) {
     return (

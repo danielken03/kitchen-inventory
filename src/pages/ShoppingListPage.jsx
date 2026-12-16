@@ -22,10 +22,12 @@ import {
   toggleShoppingItem,
 } from "../services/shoppingService";
 import { CATEGORY_ICONS, groupByCategory } from "../lib/categories.js";
+import { readPreferences } from "../lib/preferences.js";
 import Icon from "../components/Icon";
 
 export default function ShoppingListPage() {
-  const { uid, shoppingList } = useData();
+  const { uid, shoppingList, profile } = useData();
+  const byAisle = readPreferences(profile).shoppingOrder !== "az"; // Settings → Preferences
   const [newItemName, setNewItemName] = useState("");
   const navigate = useNavigate();
 
@@ -33,7 +35,8 @@ export default function ShoppingListPage() {
     .filter((item) => !item.checked)
     .sort((a, b) => a.name.localeCompare(b.name));
   const inCart = shoppingList.filter((item) => item.checked);
-  const sections = groupByCategory(toBuy);
+  // Store sections (Produce, Dairy, ...) or one A-to-Z list.
+  const sections = byAisle ? groupByCategory(toBuy) : toBuy.length ? [{ category: null, items: toBuy }] : [];
 
   async function handleAdd(event) {
     event.preventDefault();
@@ -74,10 +77,12 @@ export default function ShoppingListPage() {
       )}
 
       {sections.map((section) => (
-        <section key={section.category} className="list-section">
-          <h2 className="list-section__title">
-            <Icon name={CATEGORY_ICONS[section.category]} size={18} /> {section.category}
-          </h2>
+        <section key={section.category || "all"} className="list-section">
+          {section.category && (
+            <h2 className="list-section__title">
+              <Icon name={CATEGORY_ICONS[section.category]} size={18} /> {section.category}
+            </h2>
+          )}
           <ul className="row-list">
             {section.items.map((item) => (
               <ShoppingRow key={item.id} uid={uid} item={item} />

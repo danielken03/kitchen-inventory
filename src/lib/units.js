@@ -33,6 +33,21 @@ export const UNIT_OPTIONS = [
   { value: "pinch", label: "pinch" },
 ];
 
+// Settings → Preferences → Units trims the dropdowns to one system.
+const US_ONLY = new Set(["lb", "oz", "cup", "fl oz", "pt", "qt", "gal"]);
+const METRIC_ONLY = new Set(["g", "kg", "ml", "l"]);
+
+/**
+ * The dropdown choices for a units preference ("all", "us" or "metric").
+ * keepValue stays in the list even if it's from the other system, so an
+ * item saved in grams still shows "g" for someone on US units.
+ */
+export function unitOptionsFor(system = "all", keepValue = "") {
+  if (system !== "us" && system !== "metric") return UNIT_OPTIONS;
+  const hide = system === "us" ? METRIC_ONLY : US_ONLY;
+  return UNIT_OPTIONS.filter((option) => !hide.has(option.value) || option.value === keepValue);
+}
+
 /**
  * Every way a unit might be written in a recipe, mapped to our standard name.
  * Used by the ingredient parser when it reads lines like "2 Tbsp. butter".
