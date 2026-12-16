@@ -8,7 +8,7 @@ import { useAuth } from "../context/AuthContext";
 import { useData } from "../context/DataContext";
 import { useConfirm, useToast } from "../context/FeedbackContext";
 import { addStaple, removeStaple } from "../services/stapleService";
-import { disconnectPinterest, startPinterestConnect, syncPinterestPins } from "../services/pinterestService";
+import { disconnectPinterest, startPinterestConnect, syncPinterestPins, listPinterestBoards } from "../services/pinterestService";
 import { clearAllData, countSampleItems, loadSampleKitchen, removeSampleData } from "../services/accountService";
 import { SUGGESTED_STAPLES } from "../appConfig";
 import { correctionsAsStarterItems } from "../services/correctionService";
@@ -140,10 +140,32 @@ function PinterestSection() {
     }
   }
 
-  function handleSync() {
+  const [boardPicker, setBoardPicker] = useState(null); // { boards, chosen: Set } while choosing
+  const boardsChosen = (profile.pinterestBoardIds || []).length > 0;
+
+  function openBoardPicker() {
+    run(async () => {
+      setMessage("Loading your boards…");
+      const { boards, chosenIds } = await listPinterestBoards();
+      setBoardPicker({ boards, chosen: new Set(chosenIds) });
+      setMessage("");
+    });
+  }
+
+  function toggleBoard(id) {
+    setBoardPicker((picker) => {
+      const chosen = new Set(picker.chosen);
+      if (chosen.has(id)) chosen.delete(id);
+      else if (chosen.size < 20) chosen.add(id);
+      return { ...picker, chosen };
+    });
+  }
+
+  function handleSync(boardIds) {
     run(async () => {
       setMessage("Syncing… this can take a minute while recipes are read from each blog.");
-      const result = await syncPinterestPins();
+      const result = await syncPinterestPins(boardIds);
+      setBoardPicker(null);
       let text = `Synced ${result.pinCount} pins. Read ingredients from ${result.readCount} new recipes.`;
       if (result.remainingToRead > 0) text += ` ${result.remainingToRead} more to read; tap Sync again to keep going.`;
       setMessage(text);
@@ -180,14 +202,59 @@ function PinterestSection() {
               </span>
             )}
           </p>
-          <div className="action-bar">
-            <button className="button button--primary" onClick={handleSync} disabled={busy}>
-              {busy ? "Working…" : "Sync my pins"}
-            </button>
-            <button className="button" onClick={handleDisconnect} disabled={busy}>
-              Disconnect
-            </button>
-          </div>
+          {boardsChosen && !boardPicker && (
+            <p className="muted small">Bringing in: {(profile.pinterestBoardNames || []).join(", ") || "your chosen boards"}</p>
+          )}
+
+          {/* Pick which boards to bring in (keeps big accounts within Pinterest's limits). */}
+          {boardPicker ? (
+            <div className="board-picker">
+              <p className="small">Choose the boards with your recipes (up to 20).</p>
+              <ul className="board-picker__list">
+                {boardPicker.boards.map((board) => (
+                  <li key={board.id}>
+                    <label className="board-picker__row">
+                      <input type="checkbox" checked={boardPicker.chosen.has(board.id)} onChange={() => toggleBoard(board.id)} />
+                      {board.imageUrl ? (
+                        <img className="board-picker__cover" src={board.imageUrl} alt="" />
+                      ) : (
+                        <span className="board-picker__cover" aria-hidden="true" />
+                      )}
+                      <span className="board-picker__name">{board.name}</span>
+                      {board.pinCount != null && <span className="muted small">{board.pinCount} pins</span>}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              {boardPicker.boards.length === 0 && <p className="muted">No boards found on this Pinterest account.</p>}
+              <div className="action-bar">
+                <button
+                  className="button button--primary"
+                  onClick={() => handleSync([...boardPicker.chosen])}
+                  disabled={busy || boardPicker.chosen.size === 0}
+                >
+                  {busy ? "Working…" : `Bring in ${boardPicker.chosen.size} board${boardPicker.chosen.size === 1 ? "" : "s"}`}
+                </button>
+                <button className="button" onClick={() => setBoardPicker(null)} disabled={busy}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="action-bar">
+              {boardsChosen ? (
+                <button className="button button--primary" onClick={() => handleSync()} disabled={busy}>
+                  {busy ? "Working…" : "Sync my pins"}
+                </button>
+              ) : null}
+              <button className={`button ${boardsChosen ? "" : "button--primary"}`} onClick={openBoardPicker} disabled={busy}>
+                {boardsChosen ? "Change boards" : "Choose boards"}
+              </button>
+              <button className="button" onClick={handleDisconnect} disabled={busy}>
+                Disconnect
+              </button>
+            </div>
+          )}
         </>
       ) : (
         <>

@@ -52,8 +52,6 @@ const FIELDS = [
   "product_name",
   "generic_name",
   "brands",
-  "product_quantity",
-  "product_quantity_unit",
   "quantity",
   "serving_size",
   "nutriments",
@@ -84,18 +82,11 @@ export async function lookupBarcode(barcode) {
     productName,
     brand,
     barcode: digits,
-    ...packageSize(product),
+    // Amount and unit are left for the person to fill in: the database only
+    // knows exact weights (like 411.07 g), while people think "1 can".
     category: guessCategory(name),
     nutrition: nutritionFrom(product),
   };
-}
-
-/** Package size: Open Food Facts gives grams or milliliters. */
-function packageSize(product) {
-  const quantity = Number(product.product_quantity);
-  const unit = String(product.product_quantity_unit || "g").toLowerCase();
-  if (!quantity) return { quantity: "1", unit: "count" };
-  return { quantity: String(quantity), unit: unit === "ml" ? "ml" : "g" };
 }
 
 /** Nutrition per serving when available, otherwise per 100 g. */

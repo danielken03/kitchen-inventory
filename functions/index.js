@@ -10,7 +10,8 @@
 //   importRecipeFromUrl  -> reads a recipe from a blog link
 //   getPinterestAuthUrl  -> makes the "approve this app" link for Pinterest
 //   connectPinterest     -> finishes connecting after the user approves
-//   syncPinterestPins    -> copies boards + pins into the database and reads recipes
+//   listPinterestBoards  -> the person's boards, so they can pick which to bring in
+//   syncPinterestPins    -> copies pins from the chosen boards and reads recipes
 //   disconnectPinterest  -> removes the connection and the copied pins
 //
 // You only need to set up the parts you use: AI features need the
@@ -53,6 +54,8 @@ const db = getFirestore();
 // so we do a batch each time and pick up where we left off next sync.
 const MAX_PAGES_TO_READ_PER_SYNC = 40;
 const PAGES_TO_READ_AT_ONCE = 5;
+// Most boards someone can pick to bring in at once.
+const MAX_BOARDS = 20;
 
 // ------------------------------------------------------------------
 // Small helpers
@@ -208,14 +211,51 @@ exports.connectPinterest = onCall({ secrets: [PINTEREST_APP_SECRET] }, async (re
 // 3. Copy boards and pins into the database, and read recipe ingredients
 // ------------------------------------------------------------------
 if (PINTEREST_ENABLED) {
+/**
+ * Lists the person's boards (name, pin count, cover picture) so they can
+ * choose which ones to bring into the app. Also says which are chosen now.
+ */
+exports.listPinterestBoards = onCall({ secrets: [PINTEREST_APP_SECRET] }, async (request) => {
+  const uid = requireSignedIn(request);
+  const accessToken = await getValidAccessToken(uid);
+  const boards = await getAllPages(accessToken, "/boards");
+  const chosen = (await db.collection("users").doc(uid).get()).data()?.pinterestBoardIds || [];
+  return {
+    chosenIds: chosen,
+    boards: boards.map((board) => ({
+      id: String(board.id),
+      name: board.name || "Untitled board",
+      pinCount: board.pin_count ?? null,
+      imageUrl: board.media?.image_cover_url || null,
+    })),
+  };
+});
+
 exports.syncPinterestPins = onCall(
   { secrets: [PINTEREST_APP_SECRET], timeoutSeconds: 300, memory: "512MiB" },
   async (request) => {
     const uid = requireSignedIn(request);
     const accessToken = await getValidAccessToken(uid);
+    const userRef = db.collection("users").doc(uid);
 
-    // Step A: get every board, then every pin on each board.
-    const boards = await getAllPages(accessToken, "/boards");
+    // Which boards to bring in. The app sends the person's picks from
+    // Settings; we save them so the next "Sync" uses the same boards.
+    let boardIds = Array.isArray(request.data?.boardIds)
+      ? request.data.boardIds.map(String).filter((id) => /^\d+$/.test(id)).slice(0, MAX_BOARDS)
+      : null;
+    if (boardIds) {
+      await userRef.set({ pinterestBoardIds: boardIds }, { merge: true });
+    } else {
+      boardIds = (await userRef.get()).data()?.pinterestBoardIds || [];
+    }
+    if (boardIds.length === 0) {
+      throw new HttpsError("failed-precondition", "Pick at least one board to bring in.");
+    }
+
+    // Step A: get the chosen boards, then the pins on each.
+    // (Only the picked boards, so huge accounts stay within Pinterest's limits.)
+    const allBoards = await getAllPages(accessToken, "/boards");
+    const boards = allBoards.filter((board) => boardIds.includes(String(board.id)));
     const pinsWithBoards = [];
     for (const board of boards) {
       const pins = await getAllPages(accessToken, `/boards/${board.id}/pins`);
@@ -286,10 +326,11 @@ exports.syncPinterestPins = onCall(
 
     await writer.close();
 
-    await db.collection("users").doc(uid).set(
+    await userRef.set(
       {
         pinterestLastSyncedAt: Date.now(),
         pinterestPinCount: pinsWithBoards.length,
+        pinterestBoardNames: boards.map((board) => board.name || "Untitled board"),
       },
       { merge: true }
     );
@@ -324,6 +365,8 @@ exports.disconnectPinterest = onCall(async (request) => {
       pinterestUsername: FieldValue.delete(),
       pinterestLastSyncedAt: FieldValue.delete(),
       pinterestPinCount: FieldValue.delete(),
+      pinterestBoardIds: FieldValue.delete(),
+      pinterestBoardNames: FieldValue.delete(),
     },
     { merge: true }
   );

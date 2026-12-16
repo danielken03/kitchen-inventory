@@ -35,9 +35,19 @@ export async function finishPinterestConnect(code, state) {
   return backend.callServer("connectPinterest", { code, state }, { featureName: FEATURE });
 }
 
-/** Copies boards and pins into the database and reads recipe ingredients from the blogs. */
-export async function syncPinterestPins() {
-  return backend.callServer("syncPinterestPins", {}, { timeout: 300000, featureName: FEATURE });
+/** The person's boards, plus which ones they picked before: { boards, chosenIds }. */
+export async function listPinterestBoards() {
+  return backend.callServer("listPinterestBoards", {}, { timeout: 60000, featureName: FEATURE });
+}
+
+/**
+ * Copies pins from the chosen boards into the database and reads recipe
+ * ingredients from the blogs. Pass boardIds to change which boards are
+ * used (they're remembered); leave it out to sync the same boards again.
+ */
+export async function syncPinterestPins(boardIds) {
+  const data = boardIds ? { boardIds } : {};
+  return backend.callServer("syncPinterestPins", data, { timeout: 300000, featureName: FEATURE });
 }
 
 export async function disconnectPinterest() {

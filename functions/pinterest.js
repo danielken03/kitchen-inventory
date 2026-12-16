@@ -64,6 +64,14 @@ async function pinterestGet(accessToken, path, query = {}) {
   if (!response.ok) {
     const details = await response.text();
     console.error(`Pinterest GET ${path} failed:`, response.status, details);
+    // 403/429 usually mean too many requests for our Pinterest access level
+    // (Trial access allows about 1,000 a day across everyone).
+    if (response.status === 403 || response.status === 429) {
+      throw new HttpsError(
+        "resource-exhausted",
+        "Pinterest is limiting how much this app can read right now. Pick fewer or smaller boards, or try again later."
+      );
+    }
     throw new HttpsError("internal", `Pinterest request failed (${response.status}). Please try again later.`);
   }
 
