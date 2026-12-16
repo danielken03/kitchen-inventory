@@ -47,6 +47,7 @@ export default function SettingsPage() {
       <StaplesSection />
       {backend.features.pinterest && <PinterestSection />}
       <DataSection />
+      {backend.features.feedback && <FeedbackSection />}
       {user.isOwner && <StarterListSection />}
     </div>
   );
@@ -304,6 +305,80 @@ function StarterListSection() {
       {copiedText && (
         <textarea className="starter-copy" readOnly rows={8} value={copiedText} aria-label="Receipt fixes to copy" onFocus={(e) => e.target.select()} />
       )}
+    </section>
+  );
+}
+
+/**
+ * Send feedback or a bug report. The server emails it to Daniel (through
+ * Resend) with "[Kitchen]" in the subject. The email box starts with your
+ * account email so Daniel can reply; clear it to stay anonymous.
+ */
+function FeedbackSection() {
+  const { user } = useAuth();
+  const showToast = useToast();
+  const [kind, setKind] = useState("feedback");
+  const [message, setMessage] = useState("");
+  const [email, setEmail] = useState(user.email || "");
+  const [website, setWebsite] = useState(""); // hidden spam trap
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSend(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await backend.callServer(
+        "sendFeedback",
+        { kind, message, email, website, page: "App: Settings", device: navigator.userAgent },
+        { timeout: 20000, featureName: "Sending feedback" }
+      );
+      setMessage("");
+      showToast("Thanks! Your message was sent.");
+    } catch (sendError) {
+      setError(sendError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card">
+      <h2>Send feedback</h2>
+      <p className="muted">Found a bug or have an idea? It goes straight to Daniel.</p>
+      <form className="feedback-form" onSubmit={handleSend}>
+        <label className="field">
+          <span>Type</span>
+          <select value={kind} onChange={(event) => setKind(event.target.value)}>
+            <option value="feedback">Feedback or idea</option>
+            <option value="bug">Bug report</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Message</span>
+          <textarea
+            rows={5}
+            maxLength={4000}
+            required
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            placeholder={kind === "bug" ? "What happened, and what did you expect?" : "What's on your mind?"}
+          />
+        </label>
+        <label className="field">
+          <span>Your email (optional, for a reply)</span>
+          <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+        </label>
+        {/* Spam trap: hidden from people, filled in by bots. */}
+        <input className="visually-hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" value={website} onChange={(event) => setWebsite(event.target.value)} />
+        {error && <p className="error-text">{error}</p>}
+        <div className="action-bar">
+          <button className="button button--primary" disabled={busy || message.trim().length < 3}>
+            {busy ? "Sending…" : "Send"}
+          </button>
+        </div>
+      </form>
     </section>
   );
 }

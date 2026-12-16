@@ -405,3 +405,82 @@ function isSafePublicUrl(text) {
   const privateName = host === "localhost" || host.endsWith(".local") || host.endsWith(".internal");
   return !looksLikeIpAddress && !privateName && host.includes(".");
 }
+
+// ------------------------------------------------------------------
+// 7. Send feedback / bug reports to Daniel's email (through Resend)
+// ------------------------------------------------------------------
+// Used by Settings → Send feedback and the form on /privacy (which works
+// without signing in). Emails come from "Kitchen by KennDoesDev" with
+// "[Kitchen]" at the start of the subject, so they're easy to tell apart
+// from the games site's feedback.
+const RESEND_API_KEY = defineSecret("RESEND_API_KEY"); // stored in Google Secret Manager
+const FEEDBACK_TO = "daniel@kenndoesdev.com";
+// Resend's shared test sender. It can only send to the Resend account's own
+// email, which is all we need. Switch to e.g. feedback@kenndoesdev.com once
+// that domain is verified in Resend.
+const FEEDBACK_FROM = "Kitchen by KennDoesDev <onboarding@resend.dev>";
+const FEEDBACK_DAILY_LIMIT = 5; // per person (or per internet connection when signed out)
+
+exports.sendFeedback = onCall({ secrets: [RESEND_API_KEY], timeoutSeconds: 20 }, async (request) => {
+  const data = request.data || {};
+
+  // Hidden "website" field: people never see it, spam bots fill it in.
+  // Pretend it worked so the bot moves on.
+  if (data.website) return { ok: true };
+
+  const kind = data.kind === "bug" ? "Bug report" : "Feedback";
+  const message = String(data.message || "").trim();
+  if (message.length < 3) throw new HttpsError("invalid-argument", "Please write a message first.");
+  if (message.length > 4000) throw new HttpsError("invalid-argument", "That message is too long (4,000 characters max).");
+
+  const replyEmail = String(data.email || "").trim();
+  if (replyEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(replyEmail)) {
+    throw new HttpsError("invalid-argument", "That email address doesn't look right.");
+  }
+
+  // ---- Daily limit, so nobody can flood the inbox ----
+  const ip = String(request.rawRequest?.headers?.["x-forwarded-for"] || request.rawRequest?.ip || "unknown").split(",")[0].trim();
+  const who = request.auth?.uid
+    ? `user_${request.auth.uid}`
+    : `ip_${crypto.createHash("sha256").update(ip).digest("hex").slice(0, 24)}`; // the address itself isn't stored
+  const today = new Date().toISOString().slice(0, 10);
+  const limitRef = db.collection("feedbackLimits").doc(`${who}_${today}`);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(limitRef);
+    const count = snap.exists ? snap.data().count : 0;
+    if (count >= FEEDBACK_DAILY_LIMIT) {
+      throw new HttpsError("resource-exhausted", `You can send ${FEEDBACK_DAILY_LIMIT} messages a day. Please try again tomorrow, or email ${FEEDBACK_TO}.`);
+    }
+    tx.set(limitRef, { count: count + 1, day: today });
+  });
+
+  // ---- Build the email ----
+  const firstLine = message.split("\n")[0].slice(0, 60);
+  const subject = `[Kitchen] ${kind}: ${firstLine}${message.length > 60 ? "…" : ""}`;
+  const details = [
+    `Type: ${kind}`,
+    `Sent from: ${String(data.page || "unknown").slice(0, 100)}`,
+    `Signed in as: ${request.auth?.token?.email || "not signed in"}`,
+    `Reply to: ${replyEmail || "(no email given)"}`,
+    `Device: ${String(data.device || "unknown").slice(0, 300)}`,
+    `Time: ${new Date().toLocaleString("en-US", { timeZone: "America/Chicago" })} (Central)`,
+  ].join("\n");
+  const text = `${message}\n\n----------------------------\n${details}\n`;
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${RESEND_API_KEY.value()}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: FEEDBACK_FROM,
+      to: [FEEDBACK_TO],
+      subject,
+      text,
+      ...(replyEmail ? { reply_to: replyEmail } : {}),
+    }),
+  });
+  if (!response.ok) {
+    console.error("Resend didn't send the feedback email:", response.status, await response.text());
+    throw new HttpsError("internal", `Couldn't send that right now. You can email ${FEEDBACK_TO} instead.`);
+  }
+  return { ok: true };
+});

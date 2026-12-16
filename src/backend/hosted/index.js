@@ -103,6 +103,7 @@ const hostedBackend = {
     barcodeLookup: false,
     recipeUrlImport: false,
     aiScan: true,
+    feedback: false, // Settings → Send feedback (emails Daniel through Resend)
     camera: false, // claude.ai pages can't open the camera: photos come from the camera roll
   },
 

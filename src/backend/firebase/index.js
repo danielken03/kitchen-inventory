@@ -89,6 +89,7 @@ const firebaseBackend = {
     barcodeLookup: true,
     recipeUrlImport: true,
     aiScan: true,
+    feedback: true, // Settings → Send feedback (emails Daniel through Resend)
     camera: true, // phones offer "Take Photo" on photo buttons
   },
 
