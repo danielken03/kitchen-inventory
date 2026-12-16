@@ -608,6 +608,14 @@ textarea:focus {
 .segmented button + button {
   border-left: 1px solid var(--color-border);
 }
+/* Bigger version for Settings → Appearance (44px tall tap targets) */
+.segmented--roomy {
+  margin: 4px 0 10px;
+}
+.segmented--roomy button {
+  min-height: 44px;
+  font-size: 0.95rem;
+}
 .segmented .segmented__option--active {
   background: var(--color-primary);
   color: var(--color-on-primary);

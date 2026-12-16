@@ -6,6 +6,18 @@
     <meta name="theme-color" content="#3b5bdb" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)" />
     <title>Kitchen Inventory</title>
+    <!-- Apply the saved Light/Dark choice before anything draws (see src/lib/theme.js). -->
+    <script>
+      try {
+        var t = localStorage.getItem("kitchen-theme");
+        if (t === "light" || t === "dark") {
+          document.documentElement.dataset.theme = t;
+          document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+            m.content = t === "dark" ? "#191919" : "#3b5bdb";
+          });
+        }
+      } catch (e) {}
+    </script>
     <!-- App icon: white ]{ on #191919 with a basil leaf (made by scripts/make-icon.py) -->
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
