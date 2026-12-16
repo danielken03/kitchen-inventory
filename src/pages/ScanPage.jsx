@@ -6,9 +6,8 @@
 //   3. "review"  -> you check every item, fix anything wrong, untick
 //                   anything you don't want, and save
 //
-// The same page does both kinds of scan:
-//   /scan/receipt -> many items from a store receipt
-//   /scan/label   -> one product from its label (with nutrition facts)
+// /scan/receipt -> many items from a store receipt. (Product labels used
+// to be scanned here too; barcodes replaced that in Dec 2026.)
 //
 // Nothing is saved until you press "Add to pantry" on the review step,
 // so a misread receipt never puts wrong data in your pantry.
@@ -18,10 +17,10 @@
 // your account and uses it on every later scan (lib/receiptCorrections.js).
 // ------------------------------------------------------------------
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useData } from "../context/DataContext";
 import { useToast } from "../context/FeedbackContext";
-import { scanLabel, scanReceipt } from "../services/scanService";
+import { scanReceipt } from "../services/scanService";
 import { addPantryItems } from "../services/pantryService";
 import { saveCorrections } from "../services/correctionService";
 import { findCorrections } from "../lib/receiptCorrections.js";
@@ -47,16 +46,10 @@ const TEXT = {
     intro: "Lay the receipt flat in good light. Long receipt? Take it in sections from top to bottom, overlapping a little, and add each one before reading.",
     reading: "Reading your receipt…",
   },
-  label: {
-    title: "Scan a product label",
-    intro: "Take a photo of the package. Include the Nutrition Facts panel if you want calories, protein and the rest filled in.",
-    reading: "Reading the label…",
-  },
 };
 
 export default function ScanPage() {
-  const { mode } = useParams(); // "receipt" or "label"
-  const kind = mode === "label" ? "label" : "receipt";
+  const kind = "receipt";
   const text = TEXT[kind];
 
   const navigate = useNavigate();
@@ -98,31 +91,17 @@ export default function ScanPage() {
     setPhotos((current) => current.filter((_, i) => i !== index));
   }
 
-  /** Labels: reading starts as soon as the photo is chosen. */
-  function handleLabelPhoto(event) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (file) readPhotos([file]);
-  }
-
   async function readPhotos(files) {
     setError("");
     setStep("reading");
     const knownNames = pantryGroups.map((group) => group.name);
 
     try {
-      if (kind === "receipt") {
-        const result = await scanReceipt(files, knownNames, correctionMap);
-        if (result.items.length === 0) throw new Error("No grocery items were found in that photo. Try a clearer, closer photo of the receipt.");
-        setItems(result.items);
-        setScannedItems(result.items);
-        setStore(result.store);
-      } else {
-        const item = await scanLabel(files[0], knownNames);
-        if (!item) throw new Error("Couldn't tell what product that is. Try a photo that shows the product name.");
-        setItems([item]);
-        setScannedItems([item]);
-      }
+      const result = await scanReceipt(files, knownNames, correctionMap);
+      if (result.items.length === 0) throw new Error("No grocery items were found in that photo. Try a clearer, closer photo of the receipt.");
+      setItems(result.items);
+      setScannedItems(result.items);
+      setStore(result.store);
       setStep("review");
     } catch (err) {
       console.error(err);
@@ -194,15 +173,6 @@ export default function ScanPage() {
       </Link>
       <h1>{text.title}</h1>
 
-      {step === "pick" && kind === "label" && (
-        <div className="card scan-pick">
-          <p>{text.intro}</p>
-          {CAMERA_TIP && <p className="muted small">{CAMERA_TIP}</p>}
-          <PhotoButtons onChange={handleLabelPhoto} large />
-          {error && <p className="error-text">{error}</p>}
-          <p className="muted small">You'll check everything before it's added.</p>
-        </div>
-      )}
 
       {step === "pick" && kind === "receipt" && (
         <div className="card scan-pick">
@@ -294,7 +264,7 @@ export default function ScanPage() {
                   <PantryItemFields
                     value={item}
                     onChange={(newValue) => updateItem(index, newValue)}
-                    startWithDetailsOpen={kind === "label"}
+                    startWithDetailsOpen={false}
                   />
                 </div>
               </li>

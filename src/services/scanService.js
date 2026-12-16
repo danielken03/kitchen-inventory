@@ -2,7 +2,6 @@
 // Reading groceries from photos with AI.
 //
 //   scanReceipt(photos, knownNames, corrections) -> list of items for the review screen
-//   scanLabel(photo, knownNames)   -> one item (with nutrition facts)
 //
 // "knownNames" are the names already in your pantry ("Chicken breast",
 // "Eggs"...). The AI is asked to reuse them, so new packages group with
@@ -15,7 +14,7 @@
 // ------------------------------------------------------------------
 import backend from "@backend";
 import { shrinkImage } from "../lib/images.js";
-import { cleanLabelResult, cleanReceiptResult } from "../lib/aiResults.js";
+import { cleanReceiptResult } from "../lib/aiResults.js";
 import { applyCorrections, buildKnownCodes } from "../lib/receiptCorrections.js";
 
 /**
@@ -36,8 +35,3 @@ export async function scanReceipt(photoFiles, knownNames = [], correctionMap = n
   return { store: result?.store || null, items: applyCorrections(cleanReceiptResult(result), correctionMap) };
 }
 
-export async function scanLabel(photoFile, knownNames = []) {
-  const image = await shrinkImage(photoFile, 1600);
-  const result = await backend.aiExtract("label", { images: [image], knownNames });
-  return cleanLabelResult(result);
-}

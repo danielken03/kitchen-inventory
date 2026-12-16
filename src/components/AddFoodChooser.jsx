@@ -16,16 +16,10 @@ export default function AddFoodChooser({ onClose, onTypeIn, onBarcode }) {
       text: "Take a photo of your receipt. Everything on it is read for you to check.",
       action: () => navigate("/scan/receipt"),
     },
-    backend.features.aiScan && {
-      icon: "tag",
-      title: "Scan a product label",
-      text: "Photo of the package or Nutrition Facts. Fills in size and nutrition.",
-      action: () => navigate("/scan/label"),
-    },
     backend.features.barcodeLookup && {
       icon: "barcode",
-      title: "Look up a barcode",
-      text: "Type or photograph the barcode to fill in the product.",
+      title: "Scan a barcode",
+      text: "Point your camera at the barcode. Fills in the product, size and nutrition.",
       action: onBarcode,
     },
     {

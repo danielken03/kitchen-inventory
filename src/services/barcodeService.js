@@ -5,13 +5,47 @@
 // database of packaged foods, searchable by the UPC barcode number.
 // No account or key is needed, and the browser can ask it directly.
 //
-// Reading the barcode from a photo uses the browser's built-in
-// BarcodeDetector. Chrome on Android has it; iPhones (Safari) don't yet,
-// so on iPhone you type the numbers under the barcode instead.
+// Reading barcodes uses the "barcode-detector" library (built on ZXing).
+// It works the same in every browser, iPhone Safari included, so the
+// camera can read barcodes live (components/BarcodeScanner.jsx) or from
+// a photo. Its reading engine is a small WebAssembly file that ships
+// with the site (no outside download).
 // ------------------------------------------------------------------
+import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
+import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 import { capitalize } from "../lib/text.js";
 import { guessCategory } from "../lib/categories.js";
 import { emptyNutrition } from "../lib/nutrition.js";
+
+// Load the reading engine from our own site instead of a CDN.
+prepareZXingModule({
+  overrides: {
+    locateFile: (path, prefix) => (path.endsWith(".wasm") ? wasmUrl : prefix + path),
+  },
+});
+
+// Grocery barcodes: UPC (US) and EAN (most other countries).
+const FORMATS = ["upc_a", "upc_e", "ean_13", "ean_8"];
+let detector = null;
+function getDetector() {
+  detector ??= new BarcodeDetector({ formats: FORMATS });
+  return detector;
+}
+
+/**
+ * Looks for a barcode in an image, video frame or photo file.
+ * Returns the digits, or null if there isn't a readable barcode.
+ */
+export async function readBarcode(source) {
+  const image = source instanceof Blob ? await createImageBitmap(source) : source;
+  const codes = await getDetector().detect(image);
+  return codes[0]?.rawValue || null;
+}
+
+/** Finds the barcode number in a photo, or returns null. */
+export async function readBarcodeFromPhoto(file) {
+  return readBarcode(file);
+}
 
 const API = "https://world.openfoodfacts.org/api/v2/product";
 const FIELDS = [
@@ -24,20 +58,6 @@ const FIELDS = [
   "serving_size",
   "nutriments",
 ].join(",");
-
-/** True if this browser can read barcodes from photos. */
-export function canReadBarcodePhotos() {
-  return typeof window !== "undefined" && "BarcodeDetector" in window;
-}
-
-/** Finds the barcode number in a photo, or returns null. */
-export async function readBarcodeFromPhoto(file) {
-  if (!canReadBarcodePhotos()) return null;
-  const detector = new window.BarcodeDetector({ formats: ["upc_a", "upc_e", "ean_13", "ean_8"] });
-  const bitmap = await createImageBitmap(file);
-  const codes = await detector.detect(bitmap);
-  return codes[0]?.rawValue || null;
-}
 
 /**
  * Looks up a barcode. Returns form values for the add-item form, or null

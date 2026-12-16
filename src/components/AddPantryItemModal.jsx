@@ -13,7 +13,8 @@ import Modal from "./Modal";
 import PantryItemFields from "./PantryItemFields";
 import { useData } from "../context/DataContext";
 import { addPantryItem } from "../services/pantryService";
-import { canReadBarcodePhotos, lookupBarcode, readBarcodeFromPhoto } from "../services/barcodeService";
+import { lookupBarcode, readBarcodeFromPhoto } from "../services/barcodeService";
+import BarcodeScanner from "./BarcodeScanner";
 import { emptyNutrition } from "../lib/nutrition.js";
 import Icon from "./Icon";
 
@@ -89,9 +90,14 @@ export default function AddPantryItemModal({ onClose, startWithBarcode = false }
   );
 }
 
-/** Type a barcode number (or photograph one, where the browser can read it) to fill the form. */
+/**
+ * Fill the form from a barcode: scan it live with the camera (the main way),
+ * read it from a photo, or type the digits under the bars.
+ * Opened from "Scan a barcode", the camera starts right away.
+ */
 function BarcodeLookup({ startOpen, onFound }) {
   const [open, setOpen] = useState(startOpen);
+  const [scanning, setScanning] = useState(startOpen);
   const [code, setCode] = useState("");
   const [status, setStatus] = useState(""); // a message shown under the field
   const [busy, setBusy] = useState(false);
@@ -114,6 +120,12 @@ function BarcodeLookup({ startOpen, onFound }) {
     }
   }
 
+  function handleScanned(barcode) {
+    setScanning(false);
+    setCode(barcode);
+    search(barcode);
+  }
+
   async function handlePhoto(event) {
     const file = event.target.files?.[0];
     event.target.value = ""; // so choosing the same photo again still works
@@ -123,13 +135,12 @@ function BarcodeLookup({ startOpen, onFound }) {
       setStatus("Couldn't find a barcode in that photo. Try closer, or type the numbers.");
       return;
     }
-    setCode(barcode);
-    search(barcode);
+    handleScanned(barcode);
   }
 
   if (!open) {
     return (
-      <button type="button" className="link-button" onClick={() => setOpen(true)}>
+      <button type="button" className="link-button" onClick={() => { setOpen(true); setScanning(true); }}>
         ▸ Fill in from a barcode
       </button>
     );
@@ -137,8 +148,18 @@ function BarcodeLookup({ startOpen, onFound }) {
 
   return (
     <div className="details-box">
+      {scanning && <BarcodeScanner onFound={handleScanned} onClose={() => setScanning(false)} />}
+      <div className="photo-buttons">
+        <button type="button" className="button button--primary" onClick={() => setScanning(true)}>
+          <Icon name="barcode" size={18} /> Scan with camera
+        </button>
+        <label className="button file-button">
+          <Icon name="photo" size={18} /> From a photo
+          <input type="file" accept="image/*" onChange={handlePhoto} />
+        </label>
+      </div>
       <label className="field" htmlFor="barcode-input">
-        <span>Barcode number (the digits under the bars)</span>
+        <span>Or type the number under the bars</span>
         <div className="add-bar add-bar--tight">
           <input
             id="barcode-input"
@@ -152,12 +173,6 @@ function BarcodeLookup({ startOpen, onFound }) {
           </button>
         </div>
       </label>
-      {canReadBarcodePhotos() && (
-        <label className="button button--small file-button">
-          <Icon name="camera" size={18} /> Read barcode from a photo
-          <input type="file" accept="image/*" capture="environment" onChange={handlePhoto} />
-        </label>
-      )}
       {status && <p className="muted small">{status}</p>}
     </div>
   );
