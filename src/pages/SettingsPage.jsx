@@ -259,6 +259,10 @@ function DataSection() {
           Delete everything
         </button>
       </div>
+      {/* Full address so it also works from the claude.ai test copy. */}
+      <p className="muted small">
+        <a href="https://kitchen.kenndoesdev.com/privacy" target="_blank" rel="noreferrer">Privacy policy</a>
+      </p>
     </section>
   );
 }
