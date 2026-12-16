@@ -18,33 +18,33 @@
    ------------------------------------------------------------------ */
 /* Layout: one centered column; bottom tab bar on phones, top bar on larger screens. */
 :root {
-  --color-bg: #f2f5f0; /* cool sage-tinted page background */
+  --color-bg: #f4f5fa; /* soft blueberry-tinted page background */
   --color-surface: #ffffff; /* cards and panels */
-  --color-surface-2: #e9eee6; /* inset boxes, hover rows */
-  --color-text: #17221c;
-  --color-muted: #5f6d64;
-  --color-border: #d9e1d5;
+  --color-surface-2: #ebedf8; /* inset boxes, hover rows */
+  --color-text: #1d233a;
+  --color-muted: #62677a;
+  --color-border: #dee0e7;
 
-  --color-primary: #2d6a4f; /* basil green: main buttons, active tab */
-  --color-primary-dark: #22523d;
-  --color-primary-soft: #dcebe2;
-  --color-on-primary: #ffffff; /* text on green */
+  --color-primary: #3b5bdb; /* blueberry: main buttons, active tab */
+  --color-primary-dark: #304bb4;
+  --color-primary-soft: #e2e6fa;
+  --color-on-primary: #ffffff; /* text on blue */
 
   --color-ready: #237a4b; /* "Ready to cook" */
-  --color-ready-soft: #dff2e6;
+  --color-ready-soft: #e0ece6;
   --color-missing: #c2412d; /* tomato red: missing ingredients */
-  --color-missing-soft: #fbe5e0;
-  --color-unreadable-soft: #e8ebe6;
-  --color-accent: #e9a23b; /* squash orange, used sparingly */
+  --color-missing-soft: #f6e4e2;
+  --color-unreadable-soft: #e5e6ed;
+  --color-accent: #f08c00; /* orange, used sparingly */
   --color-pinterest: #e60023;
-  --color-backdrop: rgba(14, 22, 18, 0.5);
-  --color-toast: #17221c;
-  --color-on-toast: #f2f5f0;
-  --login-glow: #fdf1d6;
+  --color-backdrop: rgba(16, 20, 38, 0.5);
+  --color-toast: #1d233a;
+  --color-on-toast: #f4f5fa;
+  --login-glow: #ebeffb;
 
   --radius: 16px;
   --radius-small: 10px;
-  --shadow: 0 1px 2px rgba(23, 34, 28, 0.06), 0 6px 18px rgba(23, 34, 28, 0.06);
+  --shadow: 0 1px 2px rgba(20, 24, 40, 0.06), 0 6px 18px rgba(20, 24, 40, 0.06);
 
   --font-body: "Outfit", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-heading: "Outfit", system-ui, -apple-system, sans-serif;
@@ -54,53 +54,54 @@
   --gutter-right: max(16px, env(safe-area-inset-right, 0px));
 }
 
-/* Dark mode: the same names with darker values. It follows the phone's
+/* Dark mode: the same names with darker values. Background #191919 matches
+   Daniel's other sites (Games by KennDoesDev). It follows the phone's
    setting, and a page-level data-theme="dark"/"light" can override it. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --color-bg: #111814;
-    --color-surface: #1a231e;
-    --color-surface-2: #222d27;
-    --color-text: #e6ede8;
-    --color-muted: #9aa99f;
-    --color-border: #2e3a33;
-    --color-primary: #5fb489;
-    --color-primary-dark: #77c49c;
-    --color-primary-soft: #1f3a2d;
-    --color-on-primary: #0d1a13;
+    --color-bg: #191919;
+    --color-surface: #222222;
+    --color-surface-2: #2b2b2b;
+    --color-text: #ececea;
+    --color-muted: #9c9c9b;
+    --color-border: #343434;
+    --color-primary: #899de9;
+    --color-primary-dark: #9bacec;
+    --color-primary-soft: #323647;
+    --color-on-primary: #111111;
     --color-ready: #6fcf97;
-    --color-ready-soft: #1d3a29;
+    --color-ready-soft: #2a3d32;
     --color-missing: #f08a74;
-    --color-missing-soft: #43231c;
-    --color-unreadable-soft: #262f2a;
+    --color-missing-soft: #44302b;
+    --color-unreadable-soft: #262626;
     --color-backdrop: rgba(0, 0, 0, 0.6);
-    --color-toast: #e6ede8;
-    --color-on-toast: #111814;
-    --login-glow: #2a2716;
+    --color-toast: #ececea;
+    --color-on-toast: #191919;
+    --login-glow: #2a2d38;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.25);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --color-bg: #111814;
-  --color-surface: #1a231e;
-  --color-surface-2: #222d27;
-  --color-text: #e6ede8;
-  --color-muted: #9aa99f;
-  --color-border: #2e3a33;
-  --color-primary: #5fb489;
-  --color-primary-dark: #77c49c;
-  --color-primary-soft: #1f3a2d;
-  --color-on-primary: #0d1a13;
+  --color-bg: #191919;
+  --color-surface: #222222;
+  --color-surface-2: #2b2b2b;
+  --color-text: #ececea;
+  --color-muted: #9c9c9b;
+  --color-border: #343434;
+  --color-primary: #899de9;
+  --color-primary-dark: #9bacec;
+  --color-primary-soft: #323647;
+  --color-on-primary: #111111;
   --color-ready: #6fcf97;
-  --color-ready-soft: #1d3a29;
+  --color-ready-soft: #2a3d32;
   --color-missing: #f08a74;
-  --color-missing-soft: #43231c;
-  --color-unreadable-soft: #262f2a;
+  --color-missing-soft: #44302b;
+  --color-unreadable-soft: #262626;
   --color-backdrop: rgba(0, 0, 0, 0.6);
-  --color-toast: #e6ede8;
-  --color-on-toast: #111814;
-  --login-glow: #2a2716;
+  --color-toast: #ececea;
+  --color-on-toast: #191919;
+  --login-glow: #2a2d38;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.25);
   color-scheme: dark;
 }
