@@ -41,5 +41,7 @@
     { "code": "CT", "meaning": "count" }
   ],
 
-  "items": []
+  "items": [
+    { "receiptText": "CHECKERS 3LB", "name": "Frozen fries", "category": "Frozen" }
+  ]
 }
