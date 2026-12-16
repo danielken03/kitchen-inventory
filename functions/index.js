@@ -56,6 +56,8 @@ const MAX_PAGES_TO_READ_PER_SYNC = 40;
 const PAGES_TO_READ_AT_ONCE = 5;
 // Most boards someone can pick to bring in at once.
 const MAX_BOARDS = 20;
+// How long the board list is reused before asking Pinterest again.
+const BOARD_LIST_CACHE_MS = 30 * 60 * 1000;
 
 // ------------------------------------------------------------------
 // Small helpers
@@ -217,18 +219,27 @@ if (PINTEREST_ENABLED) {
  */
 exports.listPinterestBoards = onCall({ secrets: [PINTEREST_APP_SECRET] }, async (request) => {
   const uid = requireSignedIn(request);
+  const userRef = db.collection("users").doc(uid);
+  const userData = (await userRef.get()).data() || {};
+  const chosen = userData.pinterestBoardIds || [];
+
+  // Only board names, covers and pin counts are asked for here (about one
+  // Pinterest request per 100 boards), never the pins themselves. The list
+  // is kept for a while so reopening "Choose boards" doesn't ask again.
+  const cache = userData.pinterestBoardsCache;
+  if (cache && Date.now() - cache.at < BOARD_LIST_CACHE_MS && !request.data?.refresh) {
+    return { chosenIds: chosen, boards: cache.boards };
+  }
+
   const accessToken = await getValidAccessToken(uid);
-  const boards = await getAllPages(accessToken, "/boards");
-  const chosen = (await db.collection("users").doc(uid).get()).data()?.pinterestBoardIds || [];
-  return {
-    chosenIds: chosen,
-    boards: boards.map((board) => ({
-      id: String(board.id),
-      name: board.name || "Untitled board",
-      pinCount: board.pin_count ?? null,
-      imageUrl: board.media?.image_cover_url || null,
-    })),
-  };
+  const boards = (await getAllPages(accessToken, "/boards")).map((board) => ({
+    id: String(board.id),
+    name: board.name || "Untitled board",
+    pinCount: board.pin_count ?? null,
+    imageUrl: board.media?.image_cover_url || null,
+  }));
+  await userRef.set({ pinterestBoardsCache: { at: Date.now(), boards } }, { merge: true });
+  return { chosenIds: chosen, boards };
 });
 
 exports.syncPinterestPins = onCall(
@@ -252,10 +263,15 @@ exports.syncPinterestPins = onCall(
       throw new HttpsError("failed-precondition", "Pick at least one board to bring in.");
     }
 
-    // Step A: get the chosen boards, then the pins on each.
-    // (Only the picked boards, so huge accounts stay within Pinterest's limits.)
-    const allBoards = await getAllPages(accessToken, "/boards");
-    const boards = allBoards.filter((board) => boardIds.includes(String(board.id)));
+    // Step A: the pins on each chosen board only, so huge accounts stay
+    // within Pinterest's limits. Board names come from the saved board list
+    // (no extra request); a board missing from it is looked up by itself.
+    const cachedBoards = (await userRef.get()).data()?.pinterestBoardsCache?.boards || [];
+    const boards = [];
+    for (const id of boardIds) {
+      const cached = cachedBoards.find((board) => board.id === id);
+      boards.push(cached ? { id, name: cached.name } : await pinterestGet(accessToken, `/boards/${id}`));
+    }
     const pinsWithBoards = [];
     for (const board of boards) {
       const pins = await getAllPages(accessToken, `/boards/${board.id}/pins`);
@@ -368,6 +384,7 @@ exports.disconnectPinterest = onCall(async (request) => {
       pinterestPinCount: FieldValue.delete(),
       pinterestBoardIds: FieldValue.delete(),
       pinterestBoardNames: FieldValue.delete(),
+      pinterestBoardsCache: FieldValue.delete(),
     },
     { merge: true }
   );

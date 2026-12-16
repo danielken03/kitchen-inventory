@@ -46,6 +46,9 @@ async function requestTokens({ appId, appSecret, form }) {
   if (!response.ok) {
     const details = await response.text();
     console.error("Pinterest token request failed:", response.status, details);
+    if (response.status === 429) {
+      throw new HttpsError("resource-exhausted", "Pinterest is limiting requests from this app right now. Please try again in a little while.");
+    }
     throw new HttpsError("internal", "Pinterest didn't accept the login. Please try connecting again.");
   }
 
