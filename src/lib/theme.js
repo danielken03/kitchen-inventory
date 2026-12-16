@@ -17,7 +17,7 @@ export const THEME_CHOICES = [
 ];
 
 // The phone's browser bar color for each mode (matches styles.css).
-const BAR_COLORS = { light: "#3b5bdb", dark: "#191919" };
+const BAR_COLORS = { light: "#b83a28", dark: "#191919" };
 
 /** The saved choice: "auto", "light" or "dark". */
 export function getThemeChoice() {

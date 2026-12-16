@@ -18,33 +18,33 @@
    ------------------------------------------------------------------ */
 /* Layout: one centered column; bottom tab bar on phones, top bar on larger screens. */
 :root {
-  --color-bg: #f4f5fa; /* soft blueberry-tinted page background */
+  --color-bg: #fbf6ee; /* warm cream page background */
   --color-surface: #ffffff; /* cards and panels */
-  --color-surface-2: #ebedf8; /* inset boxes, hover rows */
-  --color-text: #1d233a;
-  --color-muted: #62677a;
-  --color-border: #dee0e7;
+  --color-surface-2: #f8ede4; /* inset boxes, hover rows */
+  --color-text: #341d1a;
+  --color-muted: #786762;
+  --color-border: #e7e0d9;
 
-  --color-primary: #3b5bdb; /* blueberry: main buttons, active tab */
-  --color-primary-dark: #304bb4;
-  --color-primary-soft: #e2e6fa;
-  --color-on-primary: #ffffff; /* text on blue */
+  --color-primary: #b83a28; /* tomato: main buttons, active tab */
+  --color-primary-dark: #973021;
+  --color-primary-soft: #f5e3e1;
+  --color-on-primary: #ffffff; /* text on tomato */
 
   --color-ready: #237a4b; /* "Ready to cook" */
   --color-ready-soft: #e0ece6;
-  --color-missing: #c2412d; /* tomato red: missing ingredients */
-  --color-missing-soft: #f6e4e2;
-  --color-unreadable-soft: #e5e6ed;
-  --color-accent: #f08c00; /* orange, used sparingly */
+  --color-missing: #a3401f; /* tomato red: missing ingredients */
+  --color-missing-soft: #f2e4e0;
+  --color-unreadable-soft: #ede7df;
+  --color-accent: #e9a23b; /* orange, used sparingly */
   --color-pinterest: #e60023;
-  --color-backdrop: rgba(16, 20, 38, 0.5);
-  --color-toast: #1d233a;
-  --color-on-toast: #f4f5fa;
-  --login-glow: #ebeffb;
+  --color-backdrop: rgba(38, 20, 14, 0.5);
+  --color-toast: #341d1a;
+  --color-on-toast: #fbf6ee;
+  --login-glow: #f8ebea;
 
   --radius: 16px;
   --radius-small: 10px;
-  --shadow: 0 1px 2px rgba(20, 24, 40, 0.06), 0 6px 18px rgba(20, 24, 40, 0.06);
+  --shadow: 0 1px 2px rgba(40, 24, 18, 0.06), 0 6px 18px rgba(40, 24, 18, 0.06);
 
   --font-body: "Outfit", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-heading: "Outfit", system-ui, -apple-system, sans-serif;
@@ -65,9 +65,9 @@
     --color-text: #ececea;
     --color-muted: #9c9c9b;
     --color-border: #343434;
-    --color-primary: #899de9;
-    --color-primary-dark: #9bacec;
-    --color-primary-soft: #323647;
+    --color-primary: #cd7568;
+    --color-primary-dark: #d48a7f;
+    --color-primary-soft: #412d2a;
     --color-on-primary: #111111;
     --color-ready: #6fcf97;
     --color-ready-soft: #2a3d32;
@@ -77,7 +77,7 @@
     --color-backdrop: rgba(0, 0, 0, 0.6);
     --color-toast: #ececea;
     --color-on-toast: #191919;
-    --login-glow: #2a2d38;
+    --login-glow: #342725;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.25);
     color-scheme: dark;
   }
@@ -89,9 +89,9 @@
   --color-text: #ececea;
   --color-muted: #9c9c9b;
   --color-border: #343434;
-  --color-primary: #899de9;
-  --color-primary-dark: #9bacec;
-  --color-primary-soft: #323647;
+  --color-primary: #cd7568;
+  --color-primary-dark: #d48a7f;
+  --color-primary-soft: #412d2a;
   --color-on-primary: #111111;
   --color-ready: #6fcf97;
   --color-ready-soft: #2a3d32;
@@ -101,7 +101,7 @@
   --color-backdrop: rgba(0, 0, 0, 0.6);
   --color-toast: #ececea;
   --color-on-toast: #191919;
-  --login-glow: #2a2d38;
+  --login-glow: #342725;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.25);
   color-scheme: dark;
 }
