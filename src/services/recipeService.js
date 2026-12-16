@@ -38,6 +38,23 @@ export async function deleteRecipe(uid, recipeId) {
 }
 
 /**
+ * Removes several recipes at once (the Select mode on the Recipes page).
+ *   - Your own recipes are deleted.
+ *   - Pinterest pins are hidden instead, so the next sync doesn't bring
+ *     them back. Nothing changes on Pinterest itself.
+ */
+export async function removeRecipes(uid, recipes) {
+  await backend.writeMany(
+    uid,
+    recipes.map((recipe) =>
+      recipe.source === "pinterest"
+        ? { op: "update", collection: "pinterestPins", id: recipe.id, data: { hidden: true } }
+        : { op: "delete", collection: "recipes", id: recipe.id }
+    )
+  );
+}
+
+/**
  * Pasted recipe text -> form values, using the AI.
  * Returns { title, servings, ingredients: [{quantity, unit, name}], instructions, notes }
  */

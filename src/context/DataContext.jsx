@@ -83,7 +83,8 @@ export function DataProvider({ children }) {
 
     const allRecipes = [
       ...recipes.items.map(manualRecipeToCommon),
-      ...pinterestPins.items.map(pinToCommon),
+      // Pins removed in the app are kept (marked hidden) so the next sync doesn't bring them back.
+      ...pinterestPins.items.filter((pin) => !pin.hidden).map(pinToCommon),
     ].map((recipe) => ({
       ...recipe,
       match: matchRecipe(recipe, pantryGroups, stapleKeys),

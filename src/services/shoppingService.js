@@ -4,7 +4,6 @@
 import backend from "@backend";
 import { capitalize, normalizeName } from "../lib/text.js";
 import { guessCategory } from "../lib/categories.js";
-import { buildPantryRecord } from "./pantryService";
 
 function buildListRecord(item) {
   const name = capitalize(item.name.trim());
@@ -67,24 +66,3 @@ export async function clearCheckedItems(uid, items) {
   );
 }
 
-/**
- * "Home from the store": moves every checked-off item into the pantry
- * and removes it from the list.
- */
-export async function moveCheckedToPantry(uid, items) {
-  const operations = [];
-  for (const item of items.filter((listItem) => listItem.checked)) {
-    operations.push({
-      op: "set",
-      collection: "pantry",
-      data: buildPantryRecord({
-        name: item.name,
-        quantity: item.quantity,
-        unit: item.unit || "count",
-        category: item.category,
-      }),
-    });
-    operations.push({ op: "delete", collection: "shoppingList", id: item.id });
-  }
-  await backend.writeMany(uid, operations);
-}

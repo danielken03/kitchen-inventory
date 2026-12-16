@@ -3,11 +3,17 @@
 //   "What can I make?" -> every recipe, best matches first
 //   "My recipes"       -> only recipes you added
 //   "Pinterest"        -> only your saved pins (Firebase version)
+//
+// "Select" lets you tick several recipes and remove them in one go.
+// Your own recipes are deleted; Pinterest pins are hidden from the app
+// (they stay on Pinterest and won't come back on the next sync).
 // ------------------------------------------------------------------
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import backend from "@backend";
 import { useData } from "../context/DataContext";
+import { useConfirm, useToast } from "../context/FeedbackContext";
+import { removeRecipes } from "../services/recipeService";
 import { sortByMatch } from "../lib/matching.js";
 import RecipeCard from "../components/RecipeCard";
 import Icon from "../components/Icon";
@@ -19,7 +25,12 @@ const TABS = [
 ].filter(Boolean);
 
 export default function RecipesPage() {
-  const { recipes, profile } = useData();
+  const { uid, recipes, profile } = useData();
+  const confirm = useConfirm();
+  const toast = useToast();
+  const [selecting, setSelecting] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState(() => new Set());
+  const [removing, setRemoving] = useState(false);
   const [activeTab, setActiveTab] = useState("suggestions");
   const [search, setSearch] = useState("");
   const [readyOnly, setReadyOnly] = useState(false);
@@ -38,6 +49,49 @@ export default function RecipesPage() {
   visible = activeTab === "manual" ? [...visible].sort((a, b) => a.title.localeCompare(b.title)) : sortByMatch(visible);
 
   const readyCount = recipes.filter((recipe) => recipe.match.status === "ready").length;
+
+  // ---- Select mode ----
+  const keyOf = (recipe) => `${recipe.source}-${recipe.id}`;
+  const selectedRecipes = recipes.filter((recipe) => selectedKeys.has(keyOf(recipe)));
+
+  function toggleSelected(recipe) {
+    setSelectedKeys((keys) => {
+      const next = new Set(keys);
+      if (next.has(keyOf(recipe))) next.delete(keyOf(recipe));
+      else next.add(keyOf(recipe));
+      return next;
+    });
+  }
+
+  function stopSelecting() {
+    setSelecting(false);
+    setSelectedKeys(new Set());
+  }
+
+  async function handleRemove() {
+    const count = selectedRecipes.length;
+    const pinCount = selectedRecipes.filter((recipe) => recipe.source === "pinterest").length;
+    const ok = await confirm({
+      title: `Remove ${count} ${count === 1 ? "recipe" : "recipes"}?`,
+      message:
+        pinCount > 0
+          ? "Your own recipes will be deleted. Pinterest pins are only removed from this app; they stay on Pinterest."
+          : "This can't be undone.",
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    setRemoving(true);
+    try {
+      await removeRecipes(uid, selectedRecipes);
+      toast(`Removed ${count} ${count === 1 ? "recipe" : "recipes"}.`);
+      stopSelecting();
+    } catch (error) {
+      toast(`Couldn't remove: ${error.message}`);
+    } finally {
+      setRemoving(false);
+    }
+  }
 
   return (
     <div>
@@ -81,6 +135,9 @@ export default function RecipesPage() {
             <input type="checkbox" checked={readyOnly} onChange={(event) => setReadyOnly(event.target.checked)} />
             Ready to cook only
           </label>
+          <button type="button" className="button" onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
+            {selecting ? "Done" : "Select"}
+          </button>
         </div>
       )}
 
@@ -108,9 +165,37 @@ export default function RecipesPage() {
 
       <div className="recipe-grid">
         {visible.map((recipe) => (
-          <RecipeCard key={`${recipe.source}-${recipe.id}`} recipe={recipe} />
+          <RecipeCard
+            key={keyOf(recipe)}
+            recipe={recipe}
+            selecting={selecting}
+            selected={selectedKeys.has(keyOf(recipe))}
+            onToggle={() => toggleSelected(recipe)}
+          />
         ))}
       </div>
+
+      {selecting && (
+        <div className="select-bar" role="region" aria-label="Selected recipes">
+          <span>
+            {selectedRecipes.length === 0 ? "Tap recipes to select them" : `${selectedRecipes.length} selected`}
+          </span>
+          <div className="select-bar__actions">
+            <button type="button" className="button" onClick={stopSelecting}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="button button--danger"
+              onClick={handleRemove}
+              disabled={removing || selectedRecipes.length === 0}
+              aria-label={`Remove ${selectedRecipes.length} selected`}
+            >
+              <Icon name="trash" size={18} /> Remove
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

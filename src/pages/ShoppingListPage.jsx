@@ -7,17 +7,18 @@
 //   - tap the circle to check something off; it moves to "In your cart"
 //   - simple − / + buttons for quantity
 //
-// When you get home, "Add to pantry" moves everything you checked off
-// straight into your pantry.
+// When you get home, the app points you to "Scan a receipt", which adds
+// what you bought to the pantry with real amounts. (It used to move
+// checked items straight in, but the list doesn't know amounts.)
 // ------------------------------------------------------------------
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useData } from "../context/DataContext";
 import {
   addShoppingItem,
   changeShoppingQuantity,
   clearCheckedItems,
   deleteShoppingItem,
-  moveCheckedToPantry,
   toggleShoppingItem,
 } from "../services/shoppingService";
 import { CATEGORY_ICONS, groupByCategory } from "../lib/categories.js";
@@ -26,7 +27,7 @@ import Icon from "../components/Icon";
 export default function ShoppingListPage() {
   const { uid, shoppingList } = useData();
   const [newItemName, setNewItemName] = useState("");
-  const [message, setMessage] = useState("");
+  const navigate = useNavigate();
 
   const toBuy = shoppingList
     .filter((item) => !item.checked)
@@ -39,12 +40,6 @@ export default function ShoppingListPage() {
     if (!newItemName.trim()) return;
     await addShoppingItem(uid, { name: newItemName });
     setNewItemName("");
-  }
-
-  async function handleMoveToPantry() {
-    const count = inCart.length;
-    await moveCheckedToPantry(uid, shoppingList);
-    setMessage(`Moved ${count} ${count === 1 ? "item" : "items"} to your pantry.`);
   }
 
   return (
@@ -69,8 +64,6 @@ export default function ShoppingListPage() {
           Add
         </button>
       </form>
-
-      {message && <p className="success-text">{message}</p>}
 
       {shoppingList.length === 0 && (
         <div className="empty-state">
@@ -101,13 +94,17 @@ export default function ShoppingListPage() {
               <ShoppingRow key={item.id} uid={uid} item={item} />
             ))}
           </ul>
-          <div className="action-bar">
-            <button className="button button--primary" onClick={handleMoveToPantry}>
-              Home from the store? Add to pantry
-            </button>
-            <button className="button" onClick={() => clearCheckedItems(uid, shoppingList)}>
-              Clear checked
-            </button>
+          <div className="home-prompt">
+            <p className="home-prompt__title">Home from the store?</p>
+            <p className="muted small">Scan your receipt to add what you bought to your pantry, with the right amounts.</p>
+            <div className="action-bar">
+              <button className="button button--primary" onClick={() => navigate("/scan/receipt")}>
+                <Icon name="receipt" size={18} /> Scan receipt
+              </button>
+              <button className="button" onClick={() => clearCheckedItems(uid, shoppingList)}>
+                Clear checked
+              </button>
+            </div>
           </div>
         </section>
       )}

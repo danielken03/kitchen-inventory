@@ -1695,3 +1695,71 @@ textarea:focus {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+/* Shopping list: "Home from the store?" box */
+.home-prompt {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--color-primary-soft);
+}
+.home-prompt__title {
+  margin: 0 0 2px;
+  font-weight: 700;
+}
+.home-prompt .action-bar {
+  margin-top: 10px;
+}
+
+/* Recipes: choosing recipes to remove */
+.recipe-card--selectable {
+  position: relative;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.recipe-card--selected {
+  outline: 3px solid var(--color-primary);
+  outline-offset: -1px;
+}
+.recipe-card__check {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--color-on-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.recipe-card--selected .recipe-card__check {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.select-bar {
+  position: sticky;
+  bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 12px);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 10px 12px 10px 16px;
+  border-radius: var(--radius);
+  background: var(--color-toast);
+  color: var(--color-on-toast);
+  box-shadow: var(--shadow);
+}
+.select-bar__actions {
+  display: flex;
+  gap: 8px;
+}

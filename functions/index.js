@@ -314,6 +314,7 @@ exports.syncPinterestPins = onCall(
         readable,
         ingredientLines,
         recipeTitle,
+        hidden: previous.hidden === true, // removed in the app: stay hidden
         syncedAt: Date.now(),
       });
     }

@@ -10,15 +10,40 @@
 import { Link } from "react-router-dom";
 import Icon from "./Icon";
 
-export default function RecipeCard({ recipe }) {
+// In Select mode (Recipes page → Select), tapping a card ticks it instead
+// of opening it: pass selecting, selected and onToggle.
+export default function RecipeCard({ recipe, selecting = false, selected = false, onToggle }) {
   const { match } = recipe;
   const isUnreadable = match.status === "unreadable";
+  const className = `recipe-card ${isUnreadable ? "recipe-card--unreadable" : ""}`;
+
+  if (selecting) {
+    return (
+      <button
+        type="button"
+        className={`${className} recipe-card--selectable ${selected ? "recipe-card--selected" : ""}`}
+        aria-pressed={selected}
+        onClick={onToggle}
+      >
+        <span className="recipe-card__check" aria-hidden="true">
+          {selected && <Icon name="check" size={16} strokeWidth={3} />}
+        </span>
+        <CardContents recipe={recipe} match={match} />
+      </button>
+    );
+  }
 
   return (
-    <Link
-      to={`/recipes/${recipe.source}/${recipe.id}`}
-      className={`recipe-card ${isUnreadable ? "recipe-card--unreadable" : ""}`}
-    >
+    <Link to={`/recipes/${recipe.source}/${recipe.id}`} className={className}>
+      <CardContents recipe={recipe} match={match} />
+    </Link>
+  );
+}
+
+/** The picture, source line, title and badge (same in both modes). */
+function CardContents({ recipe, match }) {
+  return (
+    <>
       <div className="recipe-card__image">
         {recipe.imageUrl ? (
           <img src={recipe.imageUrl} alt="" loading="lazy" />
@@ -38,7 +63,7 @@ export default function RecipeCard({ recipe }) {
         <h3 className="recipe-card__title">{recipe.title}</h3>
         <MatchBadge match={match} />
       </div>
-    </Link>
+    </>
   );
 }
 
