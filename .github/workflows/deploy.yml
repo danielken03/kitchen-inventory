@@ -58,14 +58,14 @@ jobs:
           FB="npx --yes firebase-tools@latest --project kitchen-by-kenndoesdev --non-interactive"
 
           # Copy secrets from GitHub into Google Secret Manager.
-          #   - If Google doesn't have it yet, save the GitHub value.
+          #   - If Google doesn't have it, or GitHub has a different (updated) value, save the GitHub value.
           #   - Pinterest isn't set up yet, so it gets a placeholder until the
           #     PINTEREST_APP_SECRET GitHub secret exists (then it's replaced).
           save_secret () {
             NAME="$1"; VALUE="$2"; PLACEHOLDER="$3"
             # Only trust the output if the command succeeded (on failure it prints an error message).
             if ! CURRENT="$($FB functions:secrets:access "$NAME" 2>/dev/null)"; then CURRENT=""; fi
-            if [ -n "$VALUE" ] && { [ -z "$CURRENT" ] || [ "$CURRENT" = "not-configured" ]; }; then
+            if [ -n "$VALUE" ] && [ "$CURRENT" != "$VALUE" ]; then
               printf '%s' "$VALUE" | $FB functions:secrets:set "$NAME" --data-file=-
             elif [ -z "$CURRENT" ] && [ -n "$PLACEHOLDER" ]; then
               printf '%s' "$PLACEHOLDER" | $FB functions:secrets:set "$NAME" --data-file=-
