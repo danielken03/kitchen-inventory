@@ -15,7 +15,8 @@
 #   importRecipeFromUrl - reads a recipe from a website link
 # The Anthropic key comes from the repo secret ANTHROPIC_API_KEY. The first
 # deploy copies it into Google Secret Manager; after that it's left alone.
-# Pinterest functions are added once the Pinterest app exists.
+# Pinterest functions deploy too; the Pinterest secret comes from the repo
+# secret PINTEREST_APP_SECRET (a placeholder value is replaced automatically).
 # ------------------------------------------------------------------
 name: Deploy to Firebase
 
@@ -74,7 +75,8 @@ jobs:
             fi
           }
           save_secret ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY" ""
+          save_secret PINTEREST_APP_SECRET "$PINTEREST_APP_SECRET" ""
 
           # --force: lets Firebase set up automatic cleanup of old function builds.
           $FB deploy --force \
-            --only hosting,firestore,functions:aiExtract,functions:importRecipeFromUrl
+            --only hosting,firestore,functions
