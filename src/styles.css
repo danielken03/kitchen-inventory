@@ -1763,3 +1763,8 @@ textarea:focus {
   display: flex;
   gap: 8px;
 }
+
+/* Page title with a button on the right, lined up in the middle */
+.page-header--center {
+  align-items: center;
+}

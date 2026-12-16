@@ -13,16 +13,19 @@ import { clearAllData, countSampleItems, loadSampleKitchen, removeSampleData } f
 import { SUGGESTED_STAPLES } from "../appConfig";
 import { correctionsAsStarterItems } from "../services/correctionService";
 import { formatShortDate, normalizeName } from "../lib/text.js";
+import { Link } from "react-router-dom";
 import Icon from "../components/Icon";
-import { THEME_CHOICES, getThemeChoice, setThemeChoice } from "../lib/theme.js";
 
 export default function SettingsPage() {
   const { user, signOut } = useAuth();
 
   return (
     <div className="settings">
-      <header className="page-header">
+      <header className="page-header page-header--center">
         <h1>Settings</h1>
+        <Link to="/settings/preferences" className="button button--small">
+          <Icon name="adjustments" size={18} /> Preferences
+        </Link>
       </header>
 
       <section className="card account">
@@ -45,7 +48,6 @@ export default function SettingsPage() {
         </div>
       )}
 
-      <AppearanceSection />
       <StaplesSection />
       {backend.features.pinterest && <PinterestSection />}
       <DataSection />
@@ -452,32 +454,3 @@ function FeedbackSection() {
   );
 }
 
-/** Automatic / Light / Dark. Saved on this device only (lib/theme.js). */
-function AppearanceSection() {
-  const [choice, setChoice] = useState(getThemeChoice);
-
-  function pick(next) {
-    setChoice(next);
-    setThemeChoice(next);
-  }
-
-  return (
-    <section className="card">
-      <h2>Appearance</h2>
-      <div className="segmented segmented--roomy" role="group" aria-label="Appearance">
-        {THEME_CHOICES.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={choice === value}
-            className={choice === value ? "segmented__option--active" : ""}
-            onClick={() => pick(value)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <p className="muted small">Automatic follows your phone's light or dark setting. Saved on this device.</p>
-    </section>
-  );
-}

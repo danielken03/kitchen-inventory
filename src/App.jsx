@@ -19,6 +19,7 @@ import RecipeDetailPage from "./pages/RecipeDetailPage";
 import RecipeFormPage from "./pages/RecipeFormPage";
 import ShoppingListPage from "./pages/ShoppingListPage";
 import SettingsPage from "./pages/SettingsPage";
+import PreferencesPage from "./pages/PreferencesPage";
 import PinterestCallbackPage from "./pages/PinterestCallbackPage";
 
 export default function App() {
@@ -58,6 +59,7 @@ function SignedInApp() {
             <Route path="/recipes/:source/:id" element={<RecipeDetailPage />} />
             <Route path="/shopping" element={<ShoppingListPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/settings/preferences" element={<PreferencesPage />} />
             {backend.features.pinterest && (
               <Route path="/pinterest/callback" element={<PinterestCallbackPage />} />
             )}
